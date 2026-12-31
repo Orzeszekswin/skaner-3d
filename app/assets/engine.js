@@ -1154,6 +1154,47 @@ function flatBottleHint(dims){
   if(W/D>=1.8&&H/W>=1.4&&H/D>=3)return{shape:"bottle",ratio:W/D};
   return null;
 }
+
+function smoothProfile(p,passes){
+  var a=p.slice();
+  for(var t=0;t<(passes||2);t++){
+    var b=a.slice();
+    for(var i=0;i<a.length;i++){
+      var l=a[Math.max(0,i-1)],c=a[i],r=a[Math.min(a.length-1,i+1)];
+      b[i]=(l+2*c+r)/4;
+    }
+    a=b;
+  }
+  return a;
+}
+function profileFromMasks(masks,N){
+  var cols=[],asp=[];
+  for(var i=0;i<N;i++)cols.push([]);
+  (masks||[]).forEach(function(m){
+    var b=m.bbox,h=b[3]-b[1]+1,w=b[2]-b[0]+1;
+    if(h<8||w<8)return;
+    asp.push(w/h);
+    for(var i=0;i<N;i++){
+      var y=b[3]-Math.floor((i+0.5)/N*h),a=-1,z=-1;
+      for(var x=b[0];x<=b[2];x++)if(m.data[y*m.w+x]){if(a<0)a=x;z=x;}
+      cols[i].push(a<0?0:(z-a+1)/w);
+    }
+  });
+  function med(v){if(!v.length)return 0;v=v.slice().sort(function(a,b){return a-b;});return v[v.length>>1];}
+  var p=cols.map(med),mx=Math.max.apply(null,p.concat([0]))||1;
+  return {p:smoothProfile(p.map(function(v){return v/mx;}),2),asp:asp,r:med(asp)};
+}
+function splitDimsForPlate(dims,plate){
+  plate=plate||256;
+  if(!dims||dims[2]<=plate)return [{dims:dims.slice(),z0:0}];
+  var parts=Math.ceil(dims[2]/(plate-20)),out=[],z=0;
+  for(var i=0;i<parts;i++){
+    var h=Math.min(plate-20,dims[2]-z);
+    out.push({dims:[dims[0],dims[1],h],z0:z,tenon:i<parts-1,socket:i>0});
+    z+=h;
+  }
+  return out;
+}
 function buildShape(masks,dims,shape,top,opts){
   if(shape==="top"&&!top)throw new Error("Dodaj najpierw zdjęcie z góry.");
   var N=96,cols=[],asp=[];
@@ -1171,6 +1212,18 @@ function buildShape(masks,dims,shape,top,opts){
   if(!asp.length)throw new Error("Brak czytelnych masek przedmiotu.");
   function med(v){v=v.slice().sort(function(a,b){return a-b;});return v[v.length>>1];}
   var p=cols.map(med),mx=Math.max.apply(null,p)||1,r=med(asp);
+  p=smoothProfile(p.map(function(v){return v/mx;}),2);mx=1;
+  var pSide=null;
+  if(shape==="bottle"&&masks.length>=6){
+    var sorted=masks.slice().sort(function(a,b){
+      var aa=(a.bbox[2]-a.bbox[0]+1)/(a.bbox[3]-a.bbox[1]+1);
+      var bb=(b.bbox[2]-b.bbox[0]+1)/(b.bbox[3]-b.bbox[1]+1);
+      return aa-bb;});
+    var side=sorted.slice(0,Math.max(2,Math.floor(sorted.length/3)));
+    var front=sorted.slice(-Math.max(2,Math.floor(sorted.length/3)));
+    p=profileFromMasks(front,N).p;
+    pSide=profileFromMasks(side,N).p;
+  }
   var W=dims[0]||dims[1],H=dims[2];
   var guessed=!(W&&H);
   if(!W)W=H?H*r:60;
@@ -1216,14 +1269,16 @@ function buildShape(masks,dims,shape,top,opts){
   var nx=Math.max(8,Math.round(W/cell)),ny=Math.max(8,Math.round(D/cell)),nz=Math.max(8,Math.round(H/cell));
   var vox=new Uint8Array(nx*ny*nz),count=0;
   for(var k=0;k<nz;k++){
-    var f=p[Math.min(N-1,Math.floor((k+0.5)/nz*N))]/mx;
-    if(f<=0)continue;
+    var pi=Math.min(N-1,Math.floor((k+0.5)/nz*N));
+    var f=p[pi]/mx;
+    var fSide=pSide?pSide[pi]:f;
+    if(f<=0||fSide<=0)continue;
     for(var y=0;y<ny;y++)for(var x=0;x<nx;x++){
-      var u=((x+0.5)/nx*2-1)/f,v=((y+0.5)/ny*2-1)/f;
+      var u=((x+0.5)/nx*2-1)/f,v=((y+0.5)/ny*2-1)/fSide;
       if(shape==="top"?Math.abs(u)<=1&&Math.abs(v)<=1&&top.data[Math.round(tb[1]+(v+1)/2*(tb[3]-tb[1]))*top.w+Math.round(tb[0]+(u+1)/2*(tb[2]-tb[0]))]:(shape==="round"||shape==="bottle")?u*u+v*v<=1:Math.abs(u)<=1&&Math.abs(v)<=1){vox[(k*ny+y)*nx+x]=1;count++;}
     }
   }
   return{model:{vox:vox,nx:nx,ny:ny,nz:nz,W:W,D:D,H:H,count:count},dims:[W,D,H],guessed:guessed};
 }
 
-if(typeof module!=="undefined")module.exports={meshStats:meshStats,qualityReport:qualityReport,reprojectionIoU:reprojectionIoU,orientForPrint:orientForPrint,placeOnPlate:placeOnPlate,smoothTris:smoothTris,decimateTris:decimateTris,repairTris:repairTris,kmeansColors:kmeansColors,zipStore:zipStore,threeMF:threeMF,lightAdvice:lightAdvice,frameQuality:frameQuality,parseSTL:parseSTL,alignFrames:alignFrames,carveHull:carveHull,transformTris:transformTris,printEstimate:printEstimate,segmentMask:segmentMask,buildHull:buildHull,surfaceTris:surfaceTris,stlBinary:stlBinary,objText:objText,cropRect:cropRect,maskFromRaw:maskFromRaw,aiPreprocess:aiPreprocess,aiPostprocess:aiPostprocess,maskDescriptor:maskDescriptor,sigDistance:sigDistance,sharpness:sharpness,createAutoState:createAutoState,autoDecide:autoDecide,autoNoteSaved:autoNoteSaved,AI_SIZE:AI_SIZE,majority3d:majority3d,largestComponent:largestComponent,applyTolerance:applyTolerance,measureDistance:measureDistance,sampleTriColorsPure:sampleTriColorsPure,bambu3MF:bambu3MF,makeProjectRecord:makeProjectRecord,validateProjectRecord:validateProjectRecord,weld:weld,unweld:unweld,buildShape:buildShape,shapeHint:shapeHint,flatBottleHint:flatBottleHint};
+if(typeof module!=="undefined")module.exports={meshStats:meshStats,qualityReport:qualityReport,reprojectionIoU:reprojectionIoU,orientForPrint:orientForPrint,placeOnPlate:placeOnPlate,smoothTris:smoothTris,decimateTris:decimateTris,repairTris:repairTris,kmeansColors:kmeansColors,zipStore:zipStore,threeMF:threeMF,lightAdvice:lightAdvice,frameQuality:frameQuality,parseSTL:parseSTL,alignFrames:alignFrames,carveHull:carveHull,transformTris:transformTris,printEstimate:printEstimate,segmentMask:segmentMask,buildHull:buildHull,surfaceTris:surfaceTris,stlBinary:stlBinary,objText:objText,cropRect:cropRect,maskFromRaw:maskFromRaw,aiPreprocess:aiPreprocess,aiPostprocess:aiPostprocess,maskDescriptor:maskDescriptor,sigDistance:sigDistance,sharpness:sharpness,createAutoState:createAutoState,autoDecide:autoDecide,autoNoteSaved:autoNoteSaved,AI_SIZE:AI_SIZE,majority3d:majority3d,largestComponent:largestComponent,applyTolerance:applyTolerance,measureDistance:measureDistance,sampleTriColorsPure:sampleTriColorsPure,bambu3MF:bambu3MF,makeProjectRecord:makeProjectRecord,validateProjectRecord:validateProjectRecord,weld:weld,unweld:unweld,buildShape:buildShape,shapeHint:shapeHint,flatBottleHint:flatBottleHint,smoothProfile:smoothProfile,profileFromMasks:profileFromMasks,splitDimsForPlate:splitDimsForPlate};
