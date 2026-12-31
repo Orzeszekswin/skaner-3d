@@ -29,20 +29,23 @@ input[type=file]{width:100%;padding:10px 0;color:#dbe7f7}
 .tile.wide{grid-column:1/-1;background:#18a058}
 .step{display:flex;gap:12px;margin:14px 0;font-size:17px;line-height:1.45}
 .step b.n{background:#18a058;color:#fff;border-radius:50%;width:34px;height:34px;flex:0 0 34px;text-align:center;line-height:34px}
-#wizardBar{position:sticky;bottom:0;background:#18202f;padding:10px;display:flex;gap:8px;z-index:6}
+#wizardBar{position:fixed;left:0;right:0;bottom:0;background:#18202f;padding:10px;display:flex;gap:8px;z-index:15;box-shadow:0 -4px 16px rgba(0,0,0,.5)}
+body{padding-bottom:86px}
 #wizardBar button{flex:1;font-size:17px;padding:15px 6px}
-#firstRun{position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:20;display:none;align-items:center;justify-content:center;padding:16px}
+#firstRun{position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:20;display:none;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto}
 #firstRun .card{background:#1b2434;border-radius:18px;padding:22px;max-width:520px;font-size:17px;line-height:1.5}
 details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
-#activation{position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:30;display:none;align-items:center;justify-content:center;padding:16px}
-#activation .card{background:#1b2434;border-radius:18px;padding:22px;max-width:520px;width:100%;font-size:17px;line-height:1.5}
+#activation{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:30;display:none;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto}
+#activation .card{background:#1b2434;border-radius:18px;padding:22px;max-width:520px;width:100%;font-size:17px;line-height:1.5;margin:auto}
 #activation textarea{width:100%;padding:13px;font-size:15px;border-radius:10px;border:1px solid #445;background:#0d1119;color:#fff;text-transform:uppercase;letter-spacing:1px;min-height:86px}
 #instNumber{font-size:30px;font-weight:bold;letter-spacing:2px;background:#0d1119;border:2px dashed #ffd23f;border-radius:12px;padding:14px;text-align:center;color:#ffd23f}
 #activationError{color:#ff7b72;font-weight:bold;min-height:24px}
 
 </style></head><body>
-<header><h1>✨ Skaner 3D MaD3D</h1><p>Skanuj telefonem → model → STL pod Bambu P2S · wersja <span id="verLab">7.7.0</span> · fotogrametria offline, bryła obrotowa (butelka/walec)</p></header>
+<header><h1>✨ Skaner 3D MaD3D</h1><p>Skanuj telefonem → model → STL pod Bambu P2S · wersja <span id="verLab">7.8.0</span> · fotogrametria offline, bryła obrotowa (butelka/walec)</p></header>
 <div id="homeScreen"><section><h2>Co chcesz zrobić?</h2>
+<div id="updateBanner" style="display:none;background:#7a4b00;border:2px solid #ffd23f;border-radius:12px;padding:14px;margin:10px 0;font-size:17px"></div>
+<button class="alt" style="width:100%" onclick="document.getElementById('updateBtn').click()">🔄 Sprawdź aktualizacje</button>
 <p class="small">Wybierz jedną rzecz. Aplikacja poprowadzi Cię krok po kroku — nie musisz nic ustawiać.</p>
 <div class="tiles">
 <button class="tile wide" onclick="wizStart('orbit')"><span>🔄</span>Skanuj przedmiot<small>obchodzisz go dookoła telefonem</small></button>
@@ -54,8 +57,12 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 <button class="tile" onclick="wizShow('help')"><span>❓</span>Pomoc<small>instrukcja i aktualizacje</small></button>
 <button class="tile" onclick="wizShow('advanced')"><span>⚙️</span>Zaawansowane<small>wszystkie opcje naraz</small></button>
 </div></section></div>
-<div id="guideScreen" style="display:none"><section><h2 id="guideTitle"></h2><div id="guideSteps"></div>
-<button class="big" onclick="wizGo()">▶️ Rozumiem — zaczynamy</button></section></div>
+<div id="guideScreen" style="display:none"><section>
+<button class="alt" onclick="wizHome()">⬅️ Cofnij do menu</button>
+<h2 id="guideTitle"></h2><div id="guideSteps"></div>
+<button class="big" onclick="wizGo()">▶️ Rozumiem — zaczynamy</button>
+<button class="alt" style="width:100%" onclick="wizHome()">⬅️ Cofnij — wybieram co innego</button>
+</section></div>
 <div id="wizardBar" style="display:none"><button class="alt" onclick="wizBack()">⬅️ Wstecz</button>
 <button class="alt" onclick="wizHome()">🏠 Start</button><button id="wizNext" onclick="wizNext()">Dalej ➡️</button></div>
 <div id="firstRun"><div class="card"><h2>✨ Witaj w Skanerze 3D</h2>
@@ -63,7 +70,8 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 <p class="small">Najlepiej: przedmiot na białej kartce, jasne światło, telefon na wysokości przedmiotu. Połóż obok monetę 5 zł — aplikacja sama ustali rozmiar.</p>
 <button class="big" onclick="closeFirstRun()">▶️ Zaczynamy</button></div></div>
 <div id="activation" style="display:flex"><div class="card"><h2>🔑 Aktywacja Skanera 3D</h2>
-<p>Klucz jest przypisany do numeru tej instalacji. Wyślij ten numer do MaD3D, a otrzymany klucz wklej poniżej.</p>
+<p><b>Co zrobić krok po kroku:</b><br>1️⃣ Skopiuj numer instalacji poniżej.<br>2️⃣ Wyślij ten numer do MaD3D (Łukasza).<br>3️⃣ Otrzymany klucz wklej w pole poniżej i naciśnij <b>Aktywuj</b>.</p>
+<p>Klucz jest przypisany tylko do numeru tej instalacji.</p>
 <div id="instNumber">INST-····-····</div>
 <button class="alt" onclick="copyInstNumber()">📋 Kopiuj numer instalacji</button>
 <p class="small">Klucz kupującego działa tylko na tej instalacji i tylko od poniedziałku do niedzieli danego tygodnia — co tydzień potrzebny jest nowy klucz. Na innym telefonie ten klucz nie zadziała. Po aktywacji aplikacja działa offline.</p>
@@ -229,6 +237,7 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 Wskazówki: matowe przedmioty skanują się najlepiej; błyszczące, przezroczyste i bardzo ciemne są trudne. Skan daje kształt, wymiar daje suwmiarka — drobne zatrzaski i otwory popraw po skanie.</p>
 <p class="small"><b>Wersja 7.3 — jakość modelu po teście butelki:</b> bryła obrotowa (butelka, walec, słoik) budowana z profilu sylwetek — okrągły przekrój z góry zamiast kwadratowego rombu, wyraźna szyjka i korek, płaski dół na wysokości skanu; drobniejsza bryła i gładniejszy podgląd bez pikselowych schodków; kolor próbkowany tylko z wnętrza maski przedmiotu z odrzucaniem tła/cienia (zielona butelka jest zielona, nie szara).<br><b>Wersja 7.2 — naprawa rdzenia po teście pilota:</b> zgodność sylwetek nie pokazuje już 0% przy widocznym pokryciu (błąd projekcji w trybie sylwetkowym), płaski wydłużony przedmiot obracany na stole (pilot) buduje się od razu z rzutu z góry bez OpenCV/ORB, więc nie wpada w fallback dający płaski „spodek”; fallback sylwetkowy też używa rzutu z góry dla takich przedmiotów; nakładka i procent zgodności liczone tą samą projekcją i jedną skalą; podgląd drobniejszy, bez pikselowych krawędzi.<br><b>Wersja 7.1 — podobieństwo do obiektu:</b> gładka siatka modelu (surface nets) zamiast poszarpanej bryły wokselowej, podgląd z gładkim cieniowaniem i jaśniejszym kolorem ze zdjęć (koniec ciemnej bryły z widoczną siatką trójkątów), proporcje liczone z elewacją kamery (pilot leżący płasko wychodzi długi i płaski, nie jak bochenek), skala bez suwmiarki/monety jest oznaczona jako ZGADYWANA i aplikacja pyta o nią przed budowaniem zamiast wpisywać błędne wymiary jak pewne, nakładka sylwetki modelu na kadr z procentem zgodności.<br><b>Wersja 7.0 — budowanie w tle i wow:</b> model buduje się w tle (Worker) z paskiem postępu, etapami po polsku i przyciskiem Anuluj — aplikacja nie zamarza; słabe kadry (duplikaty, ucięte, maska na tle) odrzucane przed budowaniem, wskazówki brakujących ujęć, kolorowy podgląd modelu ze zdjęć obracany palcem, pomiar odległości dotknięciem 2 punktów, eksport 3MF pod Bambu Studio z modelem na środku płyty, tolerancja prototypu +0,4 mm dla części do auta, zapis projektu skanu do wznowienia. Gdy fotogrametria się nie powiedzie albo trwa za długo, aplikacja sama przechodzi na tryb sylwetkowy i mówi o tym wprost.<br><b>Wersja 6.0 — fotogrametria:</b> główny tryb łączy zdjęcia sam (OpenCV ORB offline + graf pozycji kamer + triangulacja + bryła z sylwetek AI), tryb obiektu na ścianie z domkniętym tyłem, auto-zapis dobrych kadrów z wskaźnikiem pokrycia i głosem, skala z monety PLN / kartki A4 / karty bankowej albo suwmiarki. Zdjęcia z galerii mogą być w dowolnej kolejności.<br><b>Wersja 5.0:</b> naprawione AI w aplikacji (model WASM ładowany z bezpiecznego adresu aplikacji zamiast Blob URL — koniec błędu „Invalid URL”), prosty tryb „Skanuj pudełko / element” (12 kadrów, łagodne progi, prowadzenie głosowe), auto-skan zapisuje kadry przedmiotu wypełniającego ramkę, komunikaty z procentem wypełnienia ramki.<br><b>Wersja 4.0:</b> 24 kadry co 15°, siatka 128, wyrównanie kadrów i iteracyjne dopracowanie bryły pod maski AI, pomiar odwzorowania sylwetek w %, asystent głosowy, ocena jakości i szacunek druku, ustawianie na płycie P2S, kolory pod AMS (STL per kolor + 3MF), narzędzia modelu, biblioteka skanów, tryb części do auta, pakiet ZIP.</p>
 <p class="small"><b>Licencja:</b> © 2026 Łukasz / MaD3D, wszelkie prawa zastrzeżone. Aplikacji nie wolno kopiować, rozpowszechniać, sprzedawać, wynajmować ani publicznie udostępniać bez pisemnej zgody właściciela. Klucz aktywacji jest przypisany do numeru instalacji kupującego, osobisty i nieprzenoszalny — nie wolno go udostępniać ani używać na innej instalacji. Klucz tygodniowy ważny jest tylko od poniedziałku do niedzieli danego tygodnia, co tydzień odnawiany. Komponenty zewnętrzne (OpenCV, ONNX Runtime, U2Netp) podlegają własnym licencjom.</p>
+<p class="small"><b>Wersja 7.8.0:</b> przycisk Cofnij na ekranie instrukcji, pasek Wstecz/Start/Dalej przyklejony na dole ekranu, ekran aktywacji z instrukcją krok po kroku i przewijaniem, widoczny baner aktualizacji na ekranie głównym.</p>
 <p class="small"><b>Wersja 7.7.0:</b> klucz aktywacji przypisany do numeru instalacji kupującego, odnawiany co tydzień; klucz z innej instalacji nie działa. Wcześniejsze wspólne klucze unieważnione.</p>
 <p class="small"><b>Wersja 7.6.0:</b> klucz aktywacji i licencja MaD3D.</p>
 <button class="alt" onclick="selfTest()">🔧 Autotest silnika</button>
@@ -239,7 +248,7 @@ Wskazówki: matowe przedmioty skanują się najlepiej; błyszczące, przezroczys
 <script src="engine.js"></script>
 <script src="update-logic.js"></script>
 <script>
-const APP_VERSION="7.7.0";
+const APP_VERSION="7.8.0";
 const MANIFEST_URL="https://orzeszekswin.github.io/skaner-3d/manifest.json";
 window.__skanerAlive=true;
 /* Paczka aktualizacyjna dziala w iframe shella: mostek Androida jest
@@ -1764,8 +1773,12 @@ if(typeof document!=="undefined"&&document.getElementById)document.addEventListe
   fetch(MANIFEST_URL,{cache:"no-store"}).then(function(res){
    if(!res.ok)return null;return res.json();
   }).then(function(man){
-   if(man&&man.version&&versionNewer(man.version,APP_VERSION))
+   if(man&&man.version&&versionNewer(man.version,APP_VERSION)){
     say("Dostępna aktualizacja Skanera "+man.version+" — przycisk „Sprawdź aktualizacje” u góry.");
+    try{var b=document.getElementById("updateBanner");
+     b.innerHTML="⬆️ <b>Jest nowa wersja "+man.version+"</b> (masz "+APP_VERSION+").<br><button class=\"big\" onclick=\"document.getElementById('updateBtn').click()\">⬇️ Pobierz aktualizację</button>";
+     b.style.display="block";}catch(e){}
+   }
   }).catch(function(){});
  },2500);
  window.__skanerBooted=true;
@@ -1822,6 +1835,7 @@ function wizNext(){
 function wizBack(){
  if(wizStep==="result"){wizStep="build";wizOnly([4]);}
  else if(wizStep==="build"){wizGo();}
+ else if(wizStep==="capture"){wizStart(wizMode);}
  else wizHome();
  document.getElementById("wizNext").textContent="Dalej ➡️";
 }
