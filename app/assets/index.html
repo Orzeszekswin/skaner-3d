@@ -23,8 +23,53 @@ font-weight:bold;padding:2px 8px;border-radius:6px}
 .small{font-size:13px;color:#9fb3cc;line-height:1.45}input[type=range]{width:100%}
 input[type=file]{width:100%;padding:10px 0;color:#dbe7f7}
 .warn{color:#ffd23f}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{background:#24334d;border-radius:16px;padding:20px 12px;text-align:center;font-size:17px;font-weight:bold;color:#fff;width:100%}
+.tile span{display:block;font-size:44px;margin-bottom:8px}.tile small{display:block;font-weight:normal;color:#b9c8dd;margin-top:6px;font-size:13px}
+.tile.wide{grid-column:1/-1;background:#18a058}
+.step{display:flex;gap:12px;margin:14px 0;font-size:17px;line-height:1.45}
+.step b.n{background:#18a058;color:#fff;border-radius:50%;width:34px;height:34px;flex:0 0 34px;text-align:center;line-height:34px}
+#wizardBar{position:sticky;bottom:0;background:#18202f;padding:10px;display:flex;gap:8px;z-index:6}
+#wizardBar button{flex:1;font-size:17px;padding:15px 6px}
+#firstRun{position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:20;display:none;align-items:center;justify-content:center;padding:16px}
+#firstRun .card{background:#1b2434;border-radius:18px;padding:22px;max-width:520px;font-size:17px;line-height:1.5}
+details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
+#activation{position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:30;display:none;align-items:center;justify-content:center;padding:16px}
+#activation .card{background:#1b2434;border-radius:18px;padding:22px;max-width:520px;width:100%;font-size:17px;line-height:1.5}
+#activation input{width:100%;padding:15px;font-size:19px;border-radius:10px;border:1px solid #445;background:#0d1119;color:#fff;text-transform:uppercase;letter-spacing:1px}
+#activationError{color:#ff7b72;font-weight:bold;min-height:24px}
+
 </style></head><body>
-<header><h1>✨ Skaner 3D MaD3D</h1><p>Skanuj telefonem → model → STL pod Bambu P2S · wersja <span id="verLab">7.4.0</span> · fotogrametria offline, bryła obrotowa (butelka/walec)</p></header>
+<header><h1>✨ Skaner 3D MaD3D</h1><p>Skanuj telefonem → model → STL pod Bambu P2S · wersja <span id="verLab">7.6.0</span> · fotogrametria offline, bryła obrotowa (butelka/walec)</p></header>
+<div id="homeScreen"><section><h2>Co chcesz zrobić?</h2>
+<p class="small">Wybierz jedną rzecz. Aplikacja poprowadzi Cię krok po kroku — nie musisz nic ustawiać.</p>
+<div class="tiles">
+<button class="tile wide" onclick="wizStart('orbit')"><span>🔄</span>Skanuj przedmiot<small>obchodzisz go dookoła telefonem</small></button>
+<button class="tile" onclick="wizStart('wall')"><span>🧱</span>Na ścianie<small>nie da się obrócić</small></button>
+<button class="tile" onclick="wizStart('photo')"><span>🖼️</span>Ze zdjęć<small>z galerii telefonu</small></button>
+<button class="tile" onclick="wizStart('film')"><span>🎬</span>Z filmu<small>nagrane obejście</small></button>
+<button class="tile" onclick="wizStart('car')"><span>🚗</span>Część do auta<small>z pomiarem suwmiarką</small></button>
+<button class="tile" onclick="wizShow('library')"><span>📚</span>Moje skany<small>zapisane modele</small></button>
+<button class="tile" onclick="wizShow('help')"><span>❓</span>Pomoc<small>instrukcja i aktualizacje</small></button>
+<button class="tile" onclick="wizShow('advanced')"><span>⚙️</span>Zaawansowane<small>wszystkie opcje naraz</small></button>
+</div></section></div>
+<div id="guideScreen" style="display:none"><section><h2 id="guideTitle"></h2><div id="guideSteps"></div>
+<button class="big" onclick="wizGo()">▶️ Rozumiem — zaczynamy</button></section></div>
+<div id="wizardBar" style="display:none"><button class="alt" onclick="wizBack()">⬅️ Wstecz</button>
+<button class="alt" onclick="wizHome()">🏠 Start</button><button id="wizNext" onclick="wizNext()">Dalej ➡️</button></div>
+<div id="firstRun"><div class="card"><h2>✨ Witaj w Skanerze 3D</h2>
+<p>1️⃣ Wybierz, co skanujesz.<br>2️⃣ Zrób zdjęcia dookoła przedmiotu — aplikacja sama je połączy.<br>3️⃣ Zapisz plik STL i drukuj na P2S.</p>
+<p class="small">Najlepiej: przedmiot na białej kartce, jasne światło, telefon na wysokości przedmiotu. Połóż obok monetę 5 zł — aplikacja sama ustali rozmiar.</p>
+<button class="big" onclick="closeFirstRun()">▶️ Zaczynamy</button></div></div>
+<div id="activation"><div class="card"><h2>🔑 Aktywacja Skanera 3D</h2>
+<p>Wpisz klucz aktywacji od właściciela aplikacji (MaD3D).</p>
+<p class="small">Klucz tygodniowy działa tylko od poniedziałku do niedzieli danego tygodnia — po tygodniu aplikacja poprosi o nowy. Klucz właściciela nie wygasa. Po aktywacji aplikacja działa offline.</p>
+<input id="activationKey" type="text" placeholder="np. SKAN-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters">
+<p id="activationError"></p>
+<button class="big" onclick="activateKey()">🔓 Aktywuj</button>
+<button class="alt" onclick="document.getElementById('updateBtn').click()">🔄 Sprawdź aktualizacje</button>
+<p class="small">© 2026 Łukasz / MaD3D. Wszelkie prawa zastrzeżone. Kopiowanie, rozpowszechnianie, sprzedaż i udostępnianie aplikacji oraz klucza bez pisemnej zgody właściciela są zabronione.</p>
+</div></div>
 <section><h2>Aktualizacje</h2>
 <button id="updateBtn">🔄 Sprawdź aktualizacje</button>
 <p class="small">Poprawki pobierają się same z GitHuba (lekka paczka, bez nowego APK). Ciężkie pliki AI/OpenCV zostają w aplikacji. Biblioteka skanów zostaje bez zmian.</p></section>
@@ -180,6 +225,8 @@ input[type=file]{width:100%;padding:10px 0;color:#dbe7f7}
 6. Zbuduj model i obróć go palcem na podglądzie. Zapisz STL, otwórz w Bambu Studio, sprawdź płytę P2S 256×256 mm i wydrukuj prototyp.<br><br>
 Wskazówki: matowe przedmioty skanują się najlepiej; błyszczące, przezroczyste i bardzo ciemne są trudne. Skan daje kształt, wymiar daje suwmiarka — drobne zatrzaski i otwory popraw po skanie.</p>
 <p class="small"><b>Wersja 7.3 — jakość modelu po teście butelki:</b> bryła obrotowa (butelka, walec, słoik) budowana z profilu sylwetek — okrągły przekrój z góry zamiast kwadratowego rombu, wyraźna szyjka i korek, płaski dół na wysokości skanu; drobniejsza bryła i gładniejszy podgląd bez pikselowych schodków; kolor próbkowany tylko z wnętrza maski przedmiotu z odrzucaniem tła/cienia (zielona butelka jest zielona, nie szara).<br><b>Wersja 7.2 — naprawa rdzenia po teście pilota:</b> zgodność sylwetek nie pokazuje już 0% przy widocznym pokryciu (błąd projekcji w trybie sylwetkowym), płaski wydłużony przedmiot obracany na stole (pilot) buduje się od razu z rzutu z góry bez OpenCV/ORB, więc nie wpada w fallback dający płaski „spodek”; fallback sylwetkowy też używa rzutu z góry dla takich przedmiotów; nakładka i procent zgodności liczone tą samą projekcją i jedną skalą; podgląd drobniejszy, bez pikselowych krawędzi.<br><b>Wersja 7.1 — podobieństwo do obiektu:</b> gładka siatka modelu (surface nets) zamiast poszarpanej bryły wokselowej, podgląd z gładkim cieniowaniem i jaśniejszym kolorem ze zdjęć (koniec ciemnej bryły z widoczną siatką trójkątów), proporcje liczone z elewacją kamery (pilot leżący płasko wychodzi długi i płaski, nie jak bochenek), skala bez suwmiarki/monety jest oznaczona jako ZGADYWANA i aplikacja pyta o nią przed budowaniem zamiast wpisywać błędne wymiary jak pewne, nakładka sylwetki modelu na kadr z procentem zgodności.<br><b>Wersja 7.0 — budowanie w tle i wow:</b> model buduje się w tle (Worker) z paskiem postępu, etapami po polsku i przyciskiem Anuluj — aplikacja nie zamarza; słabe kadry (duplikaty, ucięte, maska na tle) odrzucane przed budowaniem, wskazówki brakujących ujęć, kolorowy podgląd modelu ze zdjęć obracany palcem, pomiar odległości dotknięciem 2 punktów, eksport 3MF pod Bambu Studio z modelem na środku płyty, tolerancja prototypu +0,4 mm dla części do auta, zapis projektu skanu do wznowienia. Gdy fotogrametria się nie powiedzie albo trwa za długo, aplikacja sama przechodzi na tryb sylwetkowy i mówi o tym wprost.<br><b>Wersja 6.0 — fotogrametria:</b> główny tryb łączy zdjęcia sam (OpenCV ORB offline + graf pozycji kamer + triangulacja + bryła z sylwetek AI), tryb obiektu na ścianie z domkniętym tyłem, auto-zapis dobrych kadrów z wskaźnikiem pokrycia i głosem, skala z monety PLN / kartki A4 / karty bankowej albo suwmiarki. Zdjęcia z galerii mogą być w dowolnej kolejności.<br><b>Wersja 5.0:</b> naprawione AI w aplikacji (model WASM ładowany z bezpiecznego adresu aplikacji zamiast Blob URL — koniec błędu „Invalid URL”), prosty tryb „Skanuj pudełko / element” (12 kadrów, łagodne progi, prowadzenie głosowe), auto-skan zapisuje kadry przedmiotu wypełniającego ramkę, komunikaty z procentem wypełnienia ramki.<br><b>Wersja 4.0:</b> 24 kadry co 15°, siatka 128, wyrównanie kadrów i iteracyjne dopracowanie bryły pod maski AI, pomiar odwzorowania sylwetek w %, asystent głosowy, ocena jakości i szacunek druku, ustawianie na płycie P2S, kolory pod AMS (STL per kolor + 3MF), narzędzia modelu, biblioteka skanów, tryb części do auta, pakiet ZIP.</p>
+<p class="small"><b>Licencja:</b> © 2026 Łukasz / MaD3D, wszelkie prawa zastrzeżone. Aplikacji nie wolno kopiować, rozpowszechniać, sprzedawać, wynajmować ani publicznie udostępniać bez pisemnej zgody właściciela. Klucz aktywacji jest osobisty — nie wolno go udostępniać. Klucz tygodniowy ważny jest tylko od poniedziałku do niedzieli danego tygodnia. Komponenty zewnętrzne (OpenCV, ONNX Runtime, U2Netp) podlegają własnym licencjom.</p>
+<p class="small"><b>Wersja 7.6.0:</b> klucz aktywacji (właściciela bezterminowy, tygodniowy odnawiany co tydzień) i licencja MaD3D.</p>
 <button class="alt" onclick="selfTest()">🔧 Autotest silnika</button>
 </section>
 
@@ -188,7 +235,7 @@ Wskazówki: matowe przedmioty skanują się najlepiej; błyszczące, przezroczys
 <script src="engine.js"></script>
 <script src="update-logic.js"></script>
 <script>
-const APP_VERSION="7.4.0";
+const APP_VERSION="7.6.0";
 const MANIFEST_URL="https://orzeszekswin.github.io/skaner-3d/manifest.json";
 window.__skanerAlive=true;
 /* Paczka aktualizacyjna dziala w iframe shella: mostek Androida jest
@@ -1725,4 +1772,233 @@ if(typeof document!=="undefined"&&document.getElementById)document.addEventListe
    setTimeout(function(){say("Aktualizacja nie ruszyła, działa wersja wbudowana "+APP_VERSION+" ✔");},900);}
  }catch(e){}
 })();
-</script></body></html>
+</script>
+<script>
+/* ===== Kreator dla laika (7.5.0): ekran glowny, instrukcje, kroki ===== */
+var wizMode="orbit", wizStep="home";
+var WIZ_GUIDES={
+ orbit:["🔄 Skanuj przedmiot dookoła",["Postaw przedmiot na <b>białej kartce</b>, w jasnym świetle. Połóż obok <b>monetę 5 zł</b> — z niej aplikacja weźmie rozmiar.","Włącz kamerę i auto-zapis zdjęć.","<b>Powoli obchodź przedmiot dookoła</b>, trzymając go w żółtej ramce. Zdjęcia zapisują się same.","Gdy pasek pokrycia dojdzie do końca, naciśnij <b>Dalej</b> i zbuduj model."]],
+ wall:["🧱 Obiekt na ścianie",["Stań <b>z przodu</b> obiektu, w jasnym świetle. Jeśli możesz, przyklej obok monetę 5 zł.","Włącz kamerę i auto-zapis zdjęć.","Przesuwaj się powoli <b>w lewo i w prawo</b>, lekko z góry i z dołu. Obiekt cały czas w ramce.","Naciśnij <b>Dalej</b> i zbuduj model — tył aplikacja domknie sama."]],
+ photo:["🖼️ Model ze zdjęć",["Wybierz z galerii <b>kilkanaście zdjęć</b> przedmiotu z różnych stron (kolejność dowolna).","Najlepsze zdjęcia: przedmiot duży w kadrze, ostre, jasne światło, proste tło.","Naciśnij <b>Dalej</b>, wpisz wymiar albo zostaw skalę z monety i zbuduj model."]],
+ film:["🎬 Model z filmu",["Wybierz film, na którym <b>powoli obchodzisz przedmiot dookoła</b>.","Film ma być ostry, przedmiot duży w kadrze przez cały czas.","Aplikacja sama wytnie kadry. Potem <b>Dalej</b> i zbuduj model."]],
+ car:["🚗 Część do auta",["Zmierz część <b>suwmiarką</b>: szerokość, głębokość, wysokość. Zapisz liczby.","Skanuj jak zwykły przedmiot: kartka, światło, obchodzenie dookoła.","Przy budowaniu wpisz wymiary z suwmiarki — skan daje kształt, wymiar daje suwmiarka.","Wydrukuj <b>prototyp</b> i przymierz w aucie, zanim uznasz część za gotową."]]
+};
+function wizSections(){return document.querySelectorAll("body > section");}
+function wizOnly(idxs){
+ var s=wizSections();
+ for(var i=0;i<s.length;i++)s[i].style.display=idxs.indexOf(i)>=0?"":"none";
+ document.getElementById("homeScreen").style.display=wizStep==="home"?"":"none";
+ document.getElementById("guideScreen").style.display=wizStep==="guide"?"":"none";
+ document.getElementById("wizardBar").style.display=(wizStep==="home"||wizStep==="guide")?"none":"flex";
+ window.scrollTo(0,0);
+}
+function wizHome(){wizStep="home";wizOnly([]);}
+function wizStart(m){
+ wizMode=m;wizStep="guide";
+ var g=WIZ_GUIDES[m]||WIZ_GUIDES.orbit;
+ document.getElementById("guideTitle").textContent=g[0];
+ document.getElementById("guideSteps").innerHTML=g[1].map(function(s,i){
+  return '<div class="step"><b class="n">'+(i+1)+'</b><div>'+s+'</div></div>';}).join("");
+ wizOnly([]);
+}
+function wizGo(){
+ wizStep="capture";
+ try{goMode(wizMode);}catch(e){}
+ /* sekcje: 0 aktualizacje,1 start/skala,2 kamera,3 film/zdjecia,4 wymiary,
+    5 jakosc,6 kolory,7 biblioteka,8 zapis,9 instrukcja */
+ if(wizMode==="photo"||wizMode==="film")wizOnly([3]);
+ else wizOnly([1,2]);
+}
+function wizNext(){
+ if(wizStep==="capture"){wizStep="build";wizOnly([4]);}
+ else if(wizStep==="build"){wizStep="result";wizOnly([5,6,7,8]);}
+ else wizHome();
+ document.getElementById("wizNext").textContent=wizStep==="result"?"🏠 Gotowe":"Dalej ➡️";
+}
+function wizBack(){
+ if(wizStep==="result"){wizStep="build";wizOnly([4]);}
+ else if(wizStep==="build"){wizGo();}
+ else wizHome();
+ document.getElementById("wizNext").textContent="Dalej ➡️";
+}
+function wizShow(what){
+ wizStep=what;
+ if(what==="library")wizOnly([7]);
+ else if(what==="help")wizOnly([0,9]);
+ else wizOnly([0,1,2,3,4,5,6,7,8,9]);
+ document.getElementById("wizNext").textContent="🏠 Gotowe";
+}
+function closeFirstRun(){
+ document.getElementById("firstRun").style.display="none";
+ try{localStorage.setItem("skaner-first-run-done","1");}catch(e){}
+}
+wizHome();
+try{if(!localStorage.getItem("skaner-first-run-done")&&localStorage.getItem("skaner-activation-v1"))
+ document.getElementById("firstRun").style.display="flex";}catch(e){}
+</script>
+<script>
+/* ===== Aktywacja i licencja (7.6.0) =====
+   W kodzie sa tylko skroty SHA-256 kluczy, nie same klucze.
+   Klucz wlasciciela: bezterminowy. Klucz tygodniowy: wazny tylko
+   od poniedzialku do niedzieli danego tygodnia, potem aplikacja
+   sama prosi o nowy (odnawiany co tydzien). */
+/* ACTIVATION-START */
+var SKANER_OWNER_HASH="84aad7cc8d1d06e5d9d459eb607d15bdc91b314d48646c366a9c411d0b55a1c5";
+var SKANER_WEEKLY_HASHES={
+"2026-12-28":"bb57f0defd66e802e2db506e420690cb11b4529a6a3ae2d8082356309656d2b9",
+"2027-01-04":"9a13128c7b1d8d789123c5ff7240021443a8e65d57fa9ffc981a8b94474d1104",
+"2027-01-11":"611014af5698a262e8a29bbd53763e2262c9e13351ed9e34159b9ee87759783c",
+"2027-01-18":"02b0d9ad3cc51ed44fc438bdda2f56f99cb3aa51992d5a02ea256560dae57164",
+"2027-01-25":"38f5f3f7012c1b61197d83a71c5c1d64203af2a683143b2066d91675151dfd82",
+"2027-02-01":"ec12fb6e34f5c93d6c6dd7d35ccdf75d953f0049f77d2ac1c46daad2834a91bc",
+"2027-02-08":"cf4a30d8b18847bf6aea52d693a4893418b1ca67bf524e7864adb2bec26bcb91",
+"2027-02-15":"a418c59f56e45409dd56b85cd70b9b6ca8fb07674f49deb61367a1f732d22f92",
+"2027-02-22":"7e9969065d6fa3974e529e791f2ecda82892b8dee2348ce7c0b34479a8309e90",
+"2027-03-01":"407379151e893765d25b1ac703af722211013099f797a0e4537c5ce220500958",
+"2027-03-08":"bfe5f6c8224ffe77e445b753e41887734e22fecd7ffc62dcad528a0401e13421",
+"2027-03-15":"34431fc7a95bd3b1b4a864856e6e46580bcdbb8703ad4267ce04bd827951e559",
+"2027-03-22":"c66f1260b65a6955554c088856e43bcaa80558de05e95469e2975df5ec5da99e",
+"2027-03-29":"71a8f8f746f246eb22e27f584c47990247d417e93671dd1a2276e2a2029c3bcd",
+"2027-04-05":"f4fea7f11fbcf0b453abca61dde3bd3db3f59f35a3d0d7b240af95fbfae4dcb6",
+"2027-04-12":"2d948ff318b2b4a519fca8cf2471cc9ed68bf11ee8ab19ac5630a09128bce1b0",
+"2027-04-19":"849c1206012d8a8cec99b091d30809e02c8e5cc5866a508b45f0d1c75e766e8b",
+"2027-04-26":"26af63139cbac851c9833d9bf1c773add34e42d6584bb8cab72fd3f18cbf288a",
+"2027-05-03":"675adf545e36d5ba5c1eecf5911a54c673e4d86247434fdcd4b43cb02208869d",
+"2027-05-10":"5d47f448313a75dcd9ff959c7247a8b8b3448abc664467dfe3555938fdfdce18",
+"2027-05-17":"e738296b52db895be1c2f1363cc05d6097d1ecd779f3d5a2756fc2c78c04d867",
+"2027-05-24":"bb35e67e6ce9bf5469452f3d21e472dcf63d82f7379aca5fdf7e095e39375c47",
+"2027-05-31":"f54b6c65be7b18c3f7520cf910385a4b94ecf201acb17e408cd449d687f540be",
+"2027-06-07":"30cd6517920e650dcea628703324da92442ec74523f6e6e2d20ab494bf17e921",
+"2027-06-14":"ee6e945cc3005c16f18632494f66314e8c71928993f3f097991f0f5148ebabd5",
+"2027-06-21":"56b192b1419a5f9b39c621684f6aa03be8f1352d6bd80f12cf92dda75fda4002",
+"2027-06-28":"5090119d8cd15c227df0a7735a3c47a8f9c2081468edde2de798e334b8153232",
+"2027-07-05":"8d33e1ea37de3442cf9b36d30cfbe2381137c7f4d7b2ea9bd70014ffdc3a15a6",
+"2027-07-12":"a61d234a0342bbd065a2fc1207404ced90079630fabba93e2c425f4734cce8a1",
+"2027-07-19":"5ead24e3d65929414a7e86adc2a27ca4e5368be2870db6dcf8bafc1f21483a0b",
+"2027-07-26":"68320ea1f410426f31d33b43da5133da7ba5e97cda67fa9e892a3eaa7705f46a",
+"2027-08-02":"8f71d2a452b994b1630a599368be744423c12cc9530d3e74f4adb8b6bc309f4f",
+"2027-08-09":"fff73a1668843b47d771ed74378553f12b1cf33df14a1b075deea56f329a7168",
+"2027-08-16":"d0d1a1f6d41d13390e9c86165e2f7191390855e41ac3bc3a1caea60822422c59",
+"2027-08-23":"8fdefbe4dbada8dd236ccee5f3c6c15de5915c2d7ede9529bb2e36869f1c1991",
+"2027-08-30":"f81d4581618b5d0055e91d843cf129356dc80c08532f8e7fcf38efa33733ffe4",
+"2027-09-06":"51e7075f392d907da7aa3b75f61593750c0ad9d71a670e2a906bd46ba419b5f2",
+"2027-09-13":"8ab9700a61d85111c79371153b7f8b2919deb79f44229e73f0a2aa4cd089ec9c",
+"2027-09-20":"ac1fdfa4a10611c7a23df9e7243e2a659533d02ec75b9de59cd0507d5f76db6b",
+"2027-09-27":"420d5e72464e32909c597707e65788915dde299d48c59b176dca6b98f8bf26e8",
+"2027-10-04":"cdf7a15097d88321dbac674519ad4d5187a230b84b860231a429ef05a9a88de0",
+"2027-10-11":"d3dcc69f731f80436aa123fea5d72da7a5d09cf4437ab539578849636c426037",
+"2027-10-18":"2857ea30f84b8aa594c46ef79cfec11453d9f0f2e5aa1b9ee7ace894ea04df53",
+"2027-10-25":"08c33fc5a3a2edc17d00cd4cee9c24f63f22e32c303bf5354f73063c6a2c8993",
+"2027-11-01":"40ff8d706cffb3b0f6c36c33a5e778bf5936b5f9591d6ce3e384203052704d41",
+"2027-11-08":"c829a52f50c46b9ac2052d5d4328a1ab686608c13f668c4758c4082fa3ebd5cb",
+"2027-11-15":"569ba3339c3a1fca0eaa5dff294c8311cf2e0979b18f6b29bbdd6c5bfd1a28e2",
+"2027-11-22":"36033bc7816885f3e62cb169358e59c91ca661a7747eb4fb28af19ccbdbc7953",
+"2027-11-29":"552bc39323f1949ab70536b77c5599f8f107a660f70138c4c15599bffd939f44",
+"2027-12-06":"9cd43cff537ff27781cd92e5ab00c9b52fd566c4f5b6b3c3ecce4503276b8671",
+"2027-12-13":"20c071d3a22fe10210fd86db8d5c0ed174212d9872129e9ed2292bb99b5ede8d",
+"2027-12-20":"c5a5f715aa00bf0b0740b3d39872c84bb53773ff816a320f0df835abdec40ddf"
+};
+function skanerSha256(ascii){
+ function rr(v,a){return (v>>>a)|(v<<(32-a));}
+ var K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+ var H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+ var bytes=[],i,j;
+ ascii=unescape(encodeURIComponent(ascii));
+ for(i=0;i<ascii.length;i++)bytes.push(ascii.charCodeAt(i)&255);
+ var bitLen=bytes.length*8;
+ bytes.push(0x80);
+ while(bytes.length%64!==56)bytes.push(0);
+ for(i=7;i>=0;i--)bytes.push(Math.floor(bitLen/Math.pow(2,i*8))&255);
+ var w=new Array(64);
+ for(var block=0;block<bytes.length;block+=64){
+  for(i=0;i<16;i++)w[i]=(bytes[block+i*4]<<24)|(bytes[block+i*4+1]<<16)|(bytes[block+i*4+2]<<8)|bytes[block+i*4+3];
+  for(i=16;i<64;i++){
+   var s0=rr(w[i-15],7)^rr(w[i-15],18)^(w[i-15]>>>3);
+   var s1=rr(w[i-2],17)^rr(w[i-2],19)^(w[i-2]>>>10);
+   w[i]=(w[i-16]+s0+w[i-7]+s1)|0;
+  }
+  var a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+  for(i=0;i<64;i++){
+   var S1=rr(e,6)^rr(e,11)^rr(e,25);
+   var ch=(e&f)^(~e&g);
+   var t1=(h+S1+ch+K[i]+w[i])|0;
+   var S0=rr(a,2)^rr(a,13)^rr(a,22);
+   var maj=(a&b)^(a&c)^(b&c);
+   var t2=(S0+maj)|0;
+   h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0;
+  }
+  H=[(H[0]+a)|0,(H[1]+b)|0,(H[2]+c)|0,(H[3]+d)|0,(H[4]+e)|0,(H[5]+f)|0,(H[6]+g)|0,(H[7]+h)|0];
+ }
+ var out="";
+ for(i=0;i<8;i++){var hex=(H[i]>>>0).toString(16);while(hex.length<8)hex="0"+hex;out+=hex;}
+ return out;
+}
+function skanerNormKey(s){return String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"");}
+function skanerWeekStart(now){
+ var d=now?new Date(now.getTime()):new Date();
+ var x=new Date(d.getFullYear(),d.getMonth(),d.getDate());
+ var dow=(x.getDay()+6)%7; /* poniedzialek=0 */
+ x.setDate(x.getDate()-dow);
+ function pad(n){return (n<10?"0":"")+n;}
+ return x.getFullYear()+"-"+pad(x.getMonth()+1)+"-"+pad(x.getDate());
+}
+function skanerCheckKey(input,now){
+ var n=skanerNormKey(input);
+ if(n.length<12)return null;
+ var hash=skanerSha256(n);
+ if(hash===SKANER_OWNER_HASH)return{type:"owner",hash:hash};
+ var wk=skanerWeekStart(now);
+ if(SKANER_WEEKLY_HASHES[wk]&&hash===SKANER_WEEKLY_HASHES[wk])
+  return{type:"week",week:wk,hash:hash};
+ for(var k in SKANER_WEEKLY_HASHES)
+  if(SKANER_WEEKLY_HASHES[k]===hash)return{type:"expired",week:k,hash:hash};
+ return null;
+}
+function skanerStoredValid(now){
+ try{
+  var raw=localStorage.getItem("skaner-activation-v1");
+  if(!raw)return false;
+  var a=JSON.parse(raw);
+  if(a.type==="owner")return a.hash===SKANER_OWNER_HASH;
+  if(a.type==="week"){
+   var wk=skanerWeekStart(now);
+   return a.week===wk&&a.hash===SKANER_WEEKLY_HASHES[wk];
+  }
+ }catch(e){}
+ return false;
+}
+/* ACTIVATION-END */
+function activateKey(){
+ var input=document.getElementById("activationKey");
+ var err=document.getElementById("activationError");
+ var res=skanerCheckKey(input.value);
+ if(!res){err.textContent="❌ Zły klucz. Sprawdź, czy wpisałeś go dokładnie.";return;}
+ if(res.type==="expired"){
+  err.textContent="⏰ Ten klucz tygodniowy już wygasł albo jeszcze nie obowiązuje. Poproś właściciela o klucz na bieżący tydzień.";
+  return;
+ }
+ try{localStorage.setItem("skaner-activation-v1",JSON.stringify(res));}catch(e){}
+ window.__skanerActivated=true;
+ document.getElementById("activation").style.display="none";
+ err.textContent="";
+ try{if(!localStorage.getItem("skaner-first-run-done"))
+  document.getElementById("firstRun").style.display="flex";}catch(e){}
+ try{say(res.type==="owner"
+  ?"Aktywowano kluczem właściciela ✔ (bezterminowo)"
+  :"Aktywowano kluczem tygodniowym ✔ (ważny do niedzieli)");}catch(e){}
+}
+(function(){
+ window.__skanerActivated=skanerStoredValid();
+ if(!window.__skanerActivated){
+  document.getElementById("firstRun").style.display="none";
+  document.getElementById("activation").style.display="flex";
+  try{
+   var raw=localStorage.getItem("skaner-activation-v1");
+   if(raw&&JSON.parse(raw).type==="week")
+    document.getElementById("activationError").textContent=
+     "⏰ Klucz tygodniowy wygasł. Wpisz nowy klucz na bieżący tydzień.";
+  }catch(e){}
+ }
+})();
+</script>
+</body></html>
