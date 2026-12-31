@@ -300,7 +300,7 @@ function buildHull(masks,W,D,H,opts){ opts=opts||{};
   var cell=Math.max(W,D,H)/(opts.grid||144);
   var nx=Math.max(4,Math.round(W/cell)),ny=Math.max(4,Math.round(D/cell)),
       nz=Math.max(4,Math.round(H/cell));
-  while(nx*ny*nz>1300000){nx=Math.round(nx*0.92);ny=Math.round(ny*0.92);
+  while(nx*ny*nz>(opts.maxVox||1300000)){nx=Math.round(nx*0.92);ny=Math.round(ny*0.92);
     nz=Math.round(nz*0.92);}
   var vox=new Uint8Array(nx*ny*nz);
   var weights=opts.weights||masks.map(function(){return 1;});
@@ -343,7 +343,7 @@ function buildHull(masks,W,D,H,opts){ opts=opts||{};
     if(opts.onSlice)opts.onSlice(z,nz);
   }
   vox=majority3d(vox,nx,ny,nz);
-  var lc=largestComponent(vox,nx,ny,nz);
+  var lc=opts.keepParts?{vox:vox,count:vox.reduce(function(a,b){return a+b;},0)}:largestComponent(vox,nx,ny,nz);
   if(lc.count<10)throw new Error("Bryła wyszła pusta — sprawdź podgląd maski: zielony ma być tylko przedmiot. Popraw tło (biała kartka), światło i czułość.");
   return{vox:lc.vox,nx:nx,ny:ny,nz:nz,W:W,D:D,H:H,count:lc.count};
 }
