@@ -1,0 +1,1728 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Skaner 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:sans-serif;background:#10141c;color:#eef2f8}
+header{padding:14px;background:#18202f;position:sticky;top:0;z-index:5}
+h1{margin:0;font-size:22px}header p{margin:4px 0 0;color:#9fb3cc;font-size:13px}
+section{margin:12px;padding:14px;background:#1b2434;border-radius:14px}
+h2{margin:0 0 10px;font-size:18px}button{background:#2f7df6;color:#fff;border:0;border-radius:10px;
+padding:13px 16px;font-size:16px;margin:4px 2px}button.alt{background:#39465e}
+button.big{width:100%;font-size:18px;padding:16px;background:#18a058}
+input[type=number]{width:31%;padding:12px;font-size:17px;border-radius:9px;border:1px solid #445}
+label{font-size:14px;color:#b9c8dd}canvas.view{width:100%;border-radius:10px;background:#000;touch-action:none}
+.camwrap{position:relative}.camwrap video{width:100%;border-radius:10px;background:#000;display:block}
+.guide{position:absolute;left:12%;top:12%;width:76%;height:76%;border:3px dashed #ffd23f;
+border-radius:12px;pointer-events:none}
+.guide span{position:absolute;top:-26px;left:0;background:#ffd23f;color:#111;font-size:12px;
+font-weight:bold;padding:2px 8px;border-radius:6px}
+#thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#thumbs canvas{width:64px;height:64px;object-fit:cover;border-radius:8px;border:2px solid #2f7df6}
+#status{white-space:pre-wrap;background:#0d1119;padding:11px;border-radius:10px;min-height:44px}
+.small{font-size:13px;color:#9fb3cc;line-height:1.45}input[type=range]{width:100%}
+input[type=file]{width:100%;padding:10px 0;color:#dbe7f7}
+.warn{color:#ffd23f}
+</style></head><body>
+<header><h1>✨ Skaner 3D MaD3D</h1><p>Skanuj telefonem → model → STL pod Bambu P2S · wersja <span id="verLab">7.4.0</span> · fotogrametria offline, bryła obrotowa (butelka/walec)</p></header>
+<section><h2>Aktualizacje</h2>
+<button id="updateBtn">🔄 Sprawdź aktualizacje</button>
+<p class="small">Poprawki pobierają się same z GitHuba (lekka paczka, bez nowego APK). Ciężkie pliki AI/OpenCV zostają w aplikacji. Biblioteka skanów zostaje bez zmian.</p></section>
+<section><h2>Start — fotogrametria (główny tryb)</h2>
+<button class="big" onclick="goMode('wall')">🧱 Obiekt na ścianie / nie da się obrócić — fotogrametria</button>
+<button class="big" onclick="goMode('orbit')">🔄 Obiekt dookoła — fotogrametria 360°</button>
+<button onclick="goMode('photo')">🖼 Fotogrametria ze zdjęć z galerii (dowolna kolejność)</button>
+<label>Tryb łączenia zdjęć:</label>
+<select id="photoMode"><option value="auto">sam wykryj</option>
+<option value="wall">ściana (przód + boki, tył domykany)</option>
+<option value="orbit">dookoła 360°</option></select>
+<p class="small">Aplikacja sama dopasowuje zdjęcia cechami obrazu (OpenCV ORB, offline), ustala pozycje kamer, trianguluje punkty i buduje bryłę z sylwetek AI. Ty tylko obchodzisz obiekt i trzymasz go w ramce — dobre kadry zapisują się same.</p>
+<h2>Skala bez suwmiarki</h2>
+<label>Przedmiot odniesienia położony przy obiekcie:</label>
+<select id="refType">
+<option value="">brak — wymiar z suwmiarki</option>
+<option value="1gr">moneta 1 gr (15,5 mm)</option>
+<option value="2gr">moneta 2 gr (17,5 mm)</option>
+<option value="5gr">moneta 5 gr (19,5 mm)</option>
+<option value="10gr">moneta 10 gr (16,5 mm)</option>
+<option value="20gr">moneta 20 gr (18,5 mm)</option>
+<option value="50gr">moneta 50 gr (20,5 mm)</option>
+<option value="1zl">moneta 1 zł (23,0 mm)</option>
+<option value="2zl">moneta 2 zł (21,5 mm)</option>
+<option value="5zl" selected>moneta 5 zł (24,0 mm)</option>
+<option value="a4">kartka A4 (dłuższy bok 297 mm)</option>
+<option value="card">karta bankowa (dłuższy bok 85,6 mm)</option>
+</select>
+<button onclick="autoDetectRef()">🔎 Wykryj odniesienie na ostatnim kadrze</button>
+<button onclick="armRefTap()">👆 Zaznacz odniesienie dotknięciem</button>
+<div id="refInfo" class="small">Połóż monetę przy obiekcie, na tej samej płaszczyźnie co jego przód, widoczną na zdjęciach. Potem wykryj ją automatycznie albo dotknij jej środka na podglądzie maski. Suwmiarka (punkt 3) jest dokładniejsza i ma pierwszeństwo, gdy wpiszesz wymiary.</div>
+<h2>Tryby zapasowe</h2>
+<button onclick="goMode('simple')">📦 Skanuj pudełko / element — prosty auto-skan AI (12 kadrów)</button>
+<button onclick="goMode('auto')">🤖 Auto-skan dokładny (24 kadry, asystent głosowy)</button>
+<button onclick="goMode('film')">🎬 Z filmu</button>
+<button onclick="goMode('photo')">🖼 Ze zdjęcia / serii</button>
+<button onclick="goMode('car')">🚗 Część do auta</button>
+<button onclick="goMode('library')">📚 Moje skany</button>
+<label><input type="checkbox" id="voiceOn" checked> Podpowiedzi głosowe po polsku</label><br>
+<label><input type="checkbox" id="carMode" onchange="carModeInfo()"> Tryb „część do auta”</label>
+<div id="carInfo" class="small"></div>
+<p class="small">Cel odwzorowania: <b>98%</b>. Aplikacja <b>mierzy</b> odwzorowanie sylwetek (reprojekcja modelu na kadry vs maski AI) i pokazuje wynik liczbowo — nie deklaruje 98% bez pomiaru. Najwyższy wynik: 24 kadry co 15°, biała kartka, równe jasne światło, telefon na wysokości przedmiotu, pełne 360°.</p>
+</section>
+
+<section><h2>1. Kadry — na żywo</h2>
+<div class="camwrap"><video id="cam" autoplay playsinline muted></video>
+<div class="guide"><span>PRZEDMIOT W RAMCE</span></div></div>
+<button onclick="startCam()">📷 Włącz kamerę</button>
+<button onclick="capture()">➕ Dodaj kadr</button>
+<button class="big" id="photoAutoBtn" onclick="togglePhotoAuto()">📸 Fotogrametria: auto-zapis zdjęć podczas obchodzenia</button>
+<div id="photoStatus" style="font-size:16px;font-weight:bold">Fotogrametria: włącz kamerę i auto-zapis, potem powoli obchodź obiekt.</div>
+<div style="background:#39465e;border-radius:8px;height:16px;margin:6px 0">
+<div id="photoCoverage" style="background:#18a058;height:16px;border-radius:8px;width:0%"></div></div>
+<button id="autoBtn" onclick="toggleAuto(12,true)">📦 Skanuj pudełko / element — 12 kadrów samoczynnie</button>
+<button id="autoBtn24" onclick="toggleAuto(24,false)">🤖 Auto-skan dokładny — 24 kadry</button>
+<div style="display:flex;align-items:center;gap:12px;margin-top:8px">
+<canvas id="ring" width="84" height="84"></canvas>
+<div><div id="autoStatus" style="font-size:17px;font-weight:bold">Auto-skan wyłączony</div>
+<div id="aiStatus" class="small">AI: wczytuję model U2Netp (offline)…</div></div></div>
+<label><input type="checkbox" id="useAI" checked onchange="updateMaskPreview()"> AI zaznacza przedmiot (U2Netp, offline w aplikacji)</label>
+<p class="small"><b>Postaw przedmiot na białej kartce</b>, w jasnym świetle. Trzymaj telefon mniej więcej na wysokości przedmiotu, lekko z góry, tak żeby przedmiot wypełniał żółtą ramkę i był w jej środku. Włącz <b>Auto-skan AI</b>: aplikacja sama zaznacza przedmiot na zielono i sama zapisuje kadr po każdym obrocie o ok. 30° (sygnał + wibracja), aż do 12 kadrów — Ty tylko powoli obracaj przedmiot na kartce i trzymaj go w ramce. Ręczny przycisk „Dodaj kadr” też działa. Zielony podgląd maski poniżej pokazuje, co aplikacja uważa za przedmiot — ma być zielony tylko przedmiot.</p>
+<canvas id="maskView" class="view" width="480" height="360"></canvas>
+<div id="maskInfo" class="small">Podgląd maski: włącz kamerę albo dodaj kadr.</div>
+</section>
+
+<section><h2>2. Kadry — z filmu albo zdjęć</h2>
+<label>Film (obejście przedmiotu dookoła):</label>
+<input type="file" id="vidFile" accept="video/*">
+<label>Zdjęcie lub seria zdjęć:</label>
+<input type="file" id="imgFiles" accept="image/*" multiple>
+<div id="thumbs"></div>
+<p><b>Kadrów: <span id="count">0</span></b>
+<button class="alt" onclick="undoFrame()">Cofnij kadr</button>
+<button class="alt" onclick="clearFrames()">Wyczyść</button></p>
+</section>
+
+<section><h2>3. Wymiary i przetwarzanie</h2>
+<label>Szerokość / głębokość / wysokość [mm] — suwmiarka (najdokładniej). 0 = aplikacja policzy z zdjęć i skali z monety/kartki:</label><br>
+<input type="number" id="dimW" value="0" min="0"> <input type="number" id="dimD" value="0" min="0">
+<input type="number" id="dimH" value="0" min="0">
+<label>Czułość oddzielania tła: <span id="thrVal">60</span> (podgląd maski zmienia się od razu)</label>
+<input type="range" id="thr" min="15" max="160" value="60" oninput="thrVal.textContent=this.value;updateMaskPreview()">
+<label><input type="checkbox" id="invert" onchange="updateMaskPreview()"> Odwróć (przedmiot jaśniejszy od tła / odwrotnie)</label>
+<button class="big" id="buildPhotoBtn" onclick="buildPhoto()">🧊 Zbuduj model — fotogrametria (łączy zdjęcia sama)</button>
+<button id="buildSilBtn" onclick="build()">Zbuduj model — tryb sylwetkowy (zapasowy)</button>
+<div id="buildBox" style="display:none;margin:8px 0">
+<div style="background:#39465e;border-radius:8px;height:20px">
+<div id="buildBar" style="background:#18a058;height:20px;border-radius:8px;width:0%"></div></div>
+<div id="buildStage" style="font-weight:bold;margin:6px 0">Buduję…</div>
+<button class="alt" id="buildCancelBtn" onclick="cancelBuild()">⏹ Anuluj budowanie</button>
+</div>
+<div id="frameQualityInfo" class="small"></div>
+<canvas id="preview" class="view" width="720" height="560"></canvas>
+<p class="small">Podgląd modelu: przeciągnij palcem, żeby obrócić. Kolor ze zdjęć nakłada się sam po zbudowaniu.</p>
+<canvas id="overlayView" class="view" width="720" height="480"></canvas>
+<div id="overlayInfo" class="small">Nakładka podobieństwa: po zbudowaniu zobaczysz tu kadr z maską AI (zielona) i sylwetkę modelu (czerwona) — im lepiej się pokrywają, tym model podobniejszy do zdjęć.</div>
+<button onclick="toggleMeasure()" id="measureBtn">📏 Zmierz na modelu (dotknij 2 punktów)</button>
+<button onclick="applyCarTolerance()">🚗 Tolerancja prototypu +0,4 mm (część do auta)</button>
+<div id="measureInfo" class="small"></div>
+<div id="status">Dodaj kadry, wpisz wymiary i zbuduj model.</div>
+</section>
+
+<section><h2>4. Jakość, odwzorowanie i narzędzia</h2>
+<div id="quality" class="small">Zbuduj model — tu pojawi się ocena jakości, odwzorowanie sylwetek w %, przewisy i szacunek druku.</div>
+<canvas id="plateView" class="view" width="512" height="512"></canvas>
+<p class="small">Podgląd płyty P2S 256×256 mm (widok z góry).</p>
+<button onclick="toolOrient()">🧭 Ustaw na płycie (najmniej podpór)</button>
+<button onclick="toolRepair()">🩹 Napraw (dziury, luźne fragmenty)</button>
+<button onclick="toolMirror()">🪞 Lustro</button>
+<button onclick="toolRotate()">🔄 Obrót 90°</button><br>
+<label>Wygładzanie: <span id="smoothVal">2</span></label>
+<input type="range" id="smoothRange" min="0" max="6" value="2" oninput="smoothVal.textContent=this.value">
+<button onclick="toolSmooth()">Wygładź</button><br>
+<label>Uprość do trójkątów:</label>
+<input type="number" id="decTarget" value="8000" min="200">
+<button onclick="toolDecimate()">Uprość siatkę</button><br>
+<label>Skaluj do wymiaru z suwmiarki [mm] (oś):</label>
+<select id="scaleAxis"><option value="0">szerokość</option><option value="1">głębokość</option><option value="2">wysokość</option></select>
+<input type="number" id="scaleTarget" value="60" min="1">
+<button onclick="toolScale()">Skaluj</button>
+</section>
+
+<section><h2>5. Kolory (AMS)</h2>
+<label>Liczba kolorów:</label>
+<select id="colorK"><option>2</option><option selected>3</option><option>4</option></select>
+<button onclick="splitColors()">🎨 Podziel na kolory z kadrów</button>
+<div id="colorInfo" class="small">Kolory próbkowane z kadrów w masce przedmiotu. Eksport: osobne STL per kolor + 3MF z kolorami pod AMS.</div>
+<button onclick="exportColorSTLs()">⬇ STL per kolor</button>
+<button onclick="export3MF()">⬇ 3MF z kolorami (AMS)</button>
+</section>
+
+<section><h2>6. Moje skany</h2>
+<button onclick="saveToLibrary()">💾 Zapisz model w bibliotece</button>
+<button onclick="saveProject()">📁 Zapisz projekt skanu (kadry do wznowienia)</button>
+<div id="projectList" class="small"></div>
+<div id="library" class="small">Brak zapisanych skanów.</div>
+</section>
+
+<section><h2>7. Zapis do druku</h2>
+<button class="big" onclick="exportSTL()">⬇ Zapisz STL (Pobrane/Skaner3D)</button>
+<button class="big" onclick="exportBambu3MF()">⬇ 3MF pod Bambu Studio (model na środku płyty P2S)</button>
+<button onclick="exportOBJ()">Zapisz OBJ</button>
+<button onclick="exportZIP()">⬇ Pakiet ZIP (STL+OBJ+notatka)</button>
+<p class="small">STL otwierasz w Bambu Studio. Sprawdź wymiary, ustaw podpory i drukuj prototyp — część funkcjonalną zawsze przymierz przed uznaniem za gotową.</p>
+</section>
+
+<section><h2>Instrukcja krok po kroku</h2>
+<p class="small">1. <b>Przedmiot na białej kartce</b> (albo jednolitym tle wyraźnie innym niż przedmiot), jasne, równe światło, bez bałaganu w kadrze. Ciemny przedmiot na ciemnym stole nie wyjdzie.<br>
+2. Telefon mniej więcej na wysokości przedmiotu, lekko z góry. Przedmiot ma wypełniać żółtą ramkę i być w jej środku.<br>
+3. Sprawdź zielony podgląd maski: zielony ma być tylko przedmiot. Jak zielone jest też tło, przesuń suwak czułości albo popraw tło/światło.<br>
+4. Włącz <b>Auto-skan AI</b> i powoli obracaj przedmiot na kartce o pełne 360° — aplikacja sama zapisze 12 kadrów co ok. 30° i sama zbuduje model. Nie chodź z telefonem po pokoju. Możesz też dodać kadry ręcznie, nagrać film dookoła albo dodać serię zdjęć w punkcie 2.<br>
+5. Zmierz przedmiot suwmiarką i wpisz szerokość, głębokość i wysokość w mm.<br>
+6. Zbuduj model i obróć go palcem na podglądzie. Zapisz STL, otwórz w Bambu Studio, sprawdź płytę P2S 256×256 mm i wydrukuj prototyp.<br><br>
+Wskazówki: matowe przedmioty skanują się najlepiej; błyszczące, przezroczyste i bardzo ciemne są trudne. Skan daje kształt, wymiar daje suwmiarka — drobne zatrzaski i otwory popraw po skanie.</p>
+<p class="small"><b>Wersja 7.3 — jakość modelu po teście butelki:</b> bryła obrotowa (butelka, walec, słoik) budowana z profilu sylwetek — okrągły przekrój z góry zamiast kwadratowego rombu, wyraźna szyjka i korek, płaski dół na wysokości skanu; drobniejsza bryła i gładniejszy podgląd bez pikselowych schodków; kolor próbkowany tylko z wnętrza maski przedmiotu z odrzucaniem tła/cienia (zielona butelka jest zielona, nie szara).<br><b>Wersja 7.2 — naprawa rdzenia po teście pilota:</b> zgodność sylwetek nie pokazuje już 0% przy widocznym pokryciu (błąd projekcji w trybie sylwetkowym), płaski wydłużony przedmiot obracany na stole (pilot) buduje się od razu z rzutu z góry bez OpenCV/ORB, więc nie wpada w fallback dający płaski „spodek”; fallback sylwetkowy też używa rzutu z góry dla takich przedmiotów; nakładka i procent zgodności liczone tą samą projekcją i jedną skalą; podgląd drobniejszy, bez pikselowych krawędzi.<br><b>Wersja 7.1 — podobieństwo do obiektu:</b> gładka siatka modelu (surface nets) zamiast poszarpanej bryły wokselowej, podgląd z gładkim cieniowaniem i jaśniejszym kolorem ze zdjęć (koniec ciemnej bryły z widoczną siatką trójkątów), proporcje liczone z elewacją kamery (pilot leżący płasko wychodzi długi i płaski, nie jak bochenek), skala bez suwmiarki/monety jest oznaczona jako ZGADYWANA i aplikacja pyta o nią przed budowaniem zamiast wpisywać błędne wymiary jak pewne, nakładka sylwetki modelu na kadr z procentem zgodności.<br><b>Wersja 7.0 — budowanie w tle i wow:</b> model buduje się w tle (Worker) z paskiem postępu, etapami po polsku i przyciskiem Anuluj — aplikacja nie zamarza; słabe kadry (duplikaty, ucięte, maska na tle) odrzucane przed budowaniem, wskazówki brakujących ujęć, kolorowy podgląd modelu ze zdjęć obracany palcem, pomiar odległości dotknięciem 2 punktów, eksport 3MF pod Bambu Studio z modelem na środku płyty, tolerancja prototypu +0,4 mm dla części do auta, zapis projektu skanu do wznowienia. Gdy fotogrametria się nie powiedzie albo trwa za długo, aplikacja sama przechodzi na tryb sylwetkowy i mówi o tym wprost.<br><b>Wersja 6.0 — fotogrametria:</b> główny tryb łączy zdjęcia sam (OpenCV ORB offline + graf pozycji kamer + triangulacja + bryła z sylwetek AI), tryb obiektu na ścianie z domkniętym tyłem, auto-zapis dobrych kadrów z wskaźnikiem pokrycia i głosem, skala z monety PLN / kartki A4 / karty bankowej albo suwmiarki. Zdjęcia z galerii mogą być w dowolnej kolejności.<br><b>Wersja 5.0:</b> naprawione AI w aplikacji (model WASM ładowany z bezpiecznego adresu aplikacji zamiast Blob URL — koniec błędu „Invalid URL”), prosty tryb „Skanuj pudełko / element” (12 kadrów, łagodne progi, prowadzenie głosowe), auto-skan zapisuje kadry przedmiotu wypełniającego ramkę, komunikaty z procentem wypełnienia ramki.<br><b>Wersja 4.0:</b> 24 kadry co 15°, siatka 128, wyrównanie kadrów i iteracyjne dopracowanie bryły pod maski AI, pomiar odwzorowania sylwetek w %, asystent głosowy, ocena jakości i szacunek druku, ustawianie na płycie P2S, kolory pod AMS (STL per kolor + 3MF), narzędzia modelu, biblioteka skanów, tryb części do auta, pakiet ZIP.</p>
+<button class="alt" onclick="selfTest()">🔧 Autotest silnika</button>
+</section>
+
+<script src="ort.wasm.min.js"></script>
+<script src="photo.js"></script>
+<script src="engine.js"></script>
+<script src="update-logic.js"></script>
+<script>
+const APP_VERSION="7.4.0";
+const MANIFEST_URL="https://orzeszekswin.github.io/skaner-3d/manifest.json";
+window.__skanerAlive=true;
+/* Paczka aktualizacyjna dziala w iframe shella: mostek Androida jest
+   wstrzykniety tylko do glownej ramki, bierzemy go od rodzica (ten sam
+   origin), zeby zapis STL/3MF do Pobrane/Skaner3D dzialal jak w APK. */
+try{if(!window.Android&&window.parent&&window.parent!==window&&window.parent.Android)
+  window.Android=window.parent.Android;}catch(e){}
+
+/* ===== Interfejs ===== */
+var frames=[],frameMasks=[],model=null,tris=null,stream=null,maskTimer=null;
+var triColors=null,lastAzimuths=null,measureMode=false,measurePts=[];
+var previewProj=null,building=false,buildWorker=null,buildSeq=0;
+var buildState=null,lastPhotoDims=null;
+var lastKeptIndices=null,lastElevation=0,lastScaleGuessed=false;
+var lastFootprintAlign=null;
+var scaleWarnArmed=false,previewCache=null;
+var yaw=0.7,pitch=0.55;
+var aiSession=null,aiState="loading",aiMs=0,previewToken=0;
+var autoOn=false,autoSt=null;
+function $(id){return document.getElementById(id);}
+function say(t){$("status").textContent=t;}
+function b64ToBytes(b64){
+  var bin=atob(b64),out=new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);
+  return out;
+}
+function assetBytes(name){
+  if(window.Android&&Android.readAsset){
+    var b64=Android.readAsset(name);
+    if(b64)return Promise.resolve(b64ToBytes(b64));
+  }
+  return fetch(name).then(function(r){
+    if(!r.ok)throw new Error("brak pliku "+name);
+    return r.arrayBuffer();}).then(function(ab){return new Uint8Array(ab);});
+}
+function initAI(){
+  if(typeof ort==="undefined"){aiState="off";
+    $("aiStatus").textContent="AI: brak biblioteki — działa klasyczne oddzielanie tła.";return;}
+  ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;
+  // v5: model i WASM ladowane z tego samego adresu co strona
+  // (https://appassets.androidplatform.net/assets/ przez powloke Androida).
+  // Blob URL jako baza importu modulu WASM dawal "Invalid URL" w WebView.
+  ort.env.wasm.wasmPaths="./";
+  ort.InferenceSession.create("u2netp.onnx",{executionProviders:["wasm"]})
+  .catch(function(){
+    // zapasowo: bajty modelu przez most Java, modul WASM nadal z adresu strony
+    return assetBytes("u2netp.onnx").then(function(bytes){
+      return ort.InferenceSession.create(bytes,{executionProviders:["wasm"]});});
+  })
+  .then(function(sess){
+    aiSession=sess;aiState="ready";
+    $("aiStatus").textContent="AI gotowe ✔ U2Netp offline zaznacza przedmiot sam. Włącz kamerę i Auto-skan.";
+    updateMaskPreview();
+  })
+  .catch(function(e){
+    aiState="off";
+    $("aiStatus").textContent="AI nie wystartowało ("+e.message+") — działa klasyczne oddzielanie tła, auto-skan też.";
+  });
+}
+function cropImageData(frame){
+  var cr=cropRect(frame.width,frame.height);
+  var c=document.createElement("canvas");c.width=cr.w;c.height=cr.h;
+  var tmp=document.createElement("canvas");tmp.width=frame.width;tmp.height=frame.height;
+  tmp.getContext("2d").putImageData(frame,0,0);
+  c.getContext("2d").drawImage(tmp,cr.x,cr.y,cr.w,cr.h,0,0,cr.w,cr.h);
+  return{img:c.getContext("2d").getImageData(0,0,cr.w,cr.h),cr:cr};
+}
+function segmentAI(frame){
+  var cropped=cropImageData(frame);
+  var input=aiPreprocess(cropped.img);
+  var feeds={};feeds[aiSession.inputNames[0]]=
+    new ort.Tensor("float32",input,[1,3,AI_SIZE,AI_SIZE]);
+  var t0=performance.now();
+  return aiSession.run(feeds).then(function(r){
+    aiMs=Math.round(performance.now()-t0);
+    var pred=r[aiSession.outputNames[0]].data;
+    var raw=aiPostprocess(pred,cropped.cr.w,cropped.cr.h,0.5);
+    return maskFromRaw(raw,cropped.cr.w,cropped.cr.h,cropped.cr);
+  });
+}
+function segmentFrame(frame){
+  var thr=parseFloat($("thr").value),inv=$("invert").checked;
+  if($("useAI").checked&&aiState==="ready"&&!inv){
+    return segmentAI(frame).then(function(m){
+      if(m.coverage>=0.015)return m;
+      try{var c=segmentMask(frame,thr,inv);
+        return c.coverage>m.coverage?c:m;}catch(e){return m;}
+    }).catch(function(){
+      return segmentMask(frame,thr,inv);});
+  }
+  return Promise.resolve().then(function(){return segmentMask(frame,thr,inv);});
+}
+
+function refresh(force){
+  $("count").textContent=frames.length;
+  var th=$("thumbs");
+  if(force||th.children.length>frames.length)th.innerHTML="";
+  while(th.children.length<frames.length){
+    var i=th.children.length;
+    var c=document.createElement("canvas");c.width=96;c.height=96;
+    drawThumb(c,frames[i],frameMasks[i]);
+    th.appendChild(c);
+  }
+  drawRing();
+}
+function drawThumb(c,frame,m){
+  var g=c.getContext("2d");
+  var tmp=document.createElement("canvas");
+  tmp.width=frame.width;tmp.height=frame.height;
+  tmp.getContext("2d").putImageData(frame,0,0);
+  if(m){
+    var cr=m.crop;
+    g.drawImage(tmp,cr.x,cr.y,cr.w,cr.h,0,0,96,96);
+    var img=g.getImageData(0,0,96,96),d=img.data;
+    for(var y=0;y<96;y++)for(var x=0;x<96;x++){
+      var mx=Math.min(m.w-1,Math.floor(x/96*m.w));
+      var my=Math.min(m.h-1,Math.floor(y/96*m.h));
+      if(m.data[my*m.w+mx]){
+        var i=(y*96+x)*4;
+        d[i]=Math.round(d[i]*0.35);
+        d[i+1]=Math.min(255,Math.round(d[i+1]*0.35)+150);
+        d[i+2]=Math.round(d[i+2]*0.35);
+      }
+    }
+    g.putImageData(img,0,0);
+  }else g.drawImage(tmp,0,0,96,96);
+}
+
+function drawMaskCanvas(c,frame,m){
+  var cr=m.crop;c.width=cr.w;c.height=cr.h;
+  var g=c.getContext("2d");
+  var tmp=document.createElement("canvas");tmp.width=frame.width;tmp.height=frame.height;
+  tmp.getContext("2d").putImageData(frame,0,0);
+  g.drawImage(tmp,cr.x,cr.y,cr.w,cr.h,0,0,cr.w,cr.h);
+  var img=g.getImageData(0,0,cr.w,cr.h),d=img.data;
+  for(var i=0;i<m.data.length;i++)if(m.data[i]){
+    d[i*4]=Math.round(d[i*4]*0.35);d[i*4+1]=Math.min(255,Math.round(d[i*4+1]*0.35)+150);
+    d[i*4+2]=Math.round(d[i*4+2]*0.35);}
+  g.putImageData(img,0,0);
+}
+function grabVideoFrame(){
+  var v=$("cam");if(!v.videoWidth)return null;
+  var sc=Math.min(1,480/Math.max(v.videoWidth,v.videoHeight));
+  var c=document.createElement("canvas");
+  c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);
+  c.getContext("2d").drawImage(v,0,0,c.width,c.height);
+  return c.getContext("2d").getImageData(0,0,c.width,c.height);
+}
+function showMask(frame,m){
+  drawMaskCanvas($("maskView"),frame,m);
+  var la=lightAdvice(frame);
+  $("maskInfo").innerHTML=(la.ok?"Światło ✔. ":"<span class='warn'>⚠ "+la.tips.join("; ")+"</span> ")+"Maska"+(aiState==="ready"&&$("useAI").checked?" AI ("+aiMs+" ms)":"")+": przedmiot zajmuje "+
+    Math.round(m.coverage*100)+"% ramki."+
+    (m.warnings.length?" <span class='warn'>⚠ "+m.warnings.join("; ")+"</span>":" ✔ wygląda dobrze.");
+}
+function updateMaskPreview(){
+  if(autoOn)return; // petla auto-skanu sama rysuje maske
+  var frame=frames.length?frames[frames.length-1]:grabVideoFrame();
+  if(!frame)return;
+  var token=++previewToken;
+  segmentFrame(frame).then(function(m){
+    if(token!==previewToken)return;
+    if(frames.length)frameMasks[frames.length-1]=m;
+    showMask(frame,m);refresh();
+  }).catch(function(e){
+    if(token!==previewToken)return;
+    $("maskInfo").innerHTML="<span class='warn'>⚠ "+e.message+"</span>";
+  });
+}
+function addFrameData(frame,mask){
+  frames.push(frame);frameMasks.push(mask||null);refresh();
+  say("Kadrów: "+frames.length+(frames.length>=12?" — wystarczy do modelu ✔ (więcej kadrów = dokładniej)":" — dodaj kolejne dookoła (cel min. 12)."));
+}
+function addFrame(src,sw,sh){
+  var scale=Math.min(1,480/Math.max(sw,sh)),w=Math.max(8,Math.round(sw*scale)),h=Math.max(8,Math.round(sh*scale));
+  var c=document.createElement("canvas");c.width=w;c.height=h;
+  c.getContext("2d").drawImage(src,0,0,w,h);
+  var frame=c.getContext("2d").getImageData(0,0,w,h);
+  addFrameData(frame,null);
+  segmentFrame(frame).then(function(m){
+    frameMasks[frames.length-1]=m;showMask(frame,m);refresh();
+  }).catch(function(e){
+    $("maskInfo").innerHTML="<span class='warn'>⚠ "+e.message+"</span>";});
+}
+function undoFrame(){frames.pop();frameMasks.pop();refresh(true);updateMaskPreview();}
+function clearFrames(){frames=[];frameMasks=[];model=null;tris=null;triColors=null;scaleWarnArmed=false;previewCache=null;refresh(true);say("Wyczyszczono kadry.");drawPreview();drawOverlay();}
+function startCam(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say("Brak dostępu do kamery w tym urządzeniu.");return Promise.resolve(false);}
+  return navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false})
+   .then(function(s){stream=s;$("cam").srcObject=s;
+     say("Kamera działa. Przedmiot w żółtej ramce. Włącz Auto-skan AI i powoli obracaj przedmiot.");
+     if(maskTimer)clearInterval(maskTimer);
+     maskTimer=setInterval(function(){if(!frames.length&&!autoOn)updateMaskPreview();},1200);
+     return true;})
+   .catch(function(e){say("Nie udało się włączyć kamery: "+e.message+" — zezwól aplikacji na kamerę w ustawieniach.");return false;});
+}
+function capture(){var v=$("cam");
+  if(!v.videoWidth){say("Najpierw włącz kamerę.");return;}
+  addFrame(v,v.videoWidth,v.videoHeight);}
+function beep(freq){
+  try{
+    var ctx=beep.ctx||(beep.ctx=new(window.AudioContext||window.webkitAudioContext)());
+    var o=ctx.createOscillator(),g=ctx.createGain();
+    o.frequency.value=freq||880;o.connect(g);g.connect(ctx.destination);
+    g.gain.setValueAtTime(0.18,ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.18);
+    o.start();o.stop(ctx.currentTime+0.2);
+  }catch(e){}
+  if(navigator.vibrate)navigator.vibrate(70);
+}
+function drawRing(){
+  var c=$("ring");if(!c)return;var g=c.getContext("2d");
+  var target=autoSt?autoSt.target:12,n=autoSt?autoSt.saved.length:Math.min(frames.length,target);
+  g.clearRect(0,0,84,84);
+  g.lineWidth=9;g.strokeStyle="#39465e";
+  g.beginPath();g.arc(42,42,34,0,Math.PI*2);g.stroke();
+  g.strokeStyle="#18a058";
+  g.beginPath();g.arc(42,42,34,-Math.PI/2,-Math.PI/2+Math.PI*2*n/target);g.stroke();
+  g.fillStyle="#eef2f8";g.font="bold 19px sans-serif";g.textAlign="center";
+  g.fillText(n+"/"+target,42,49);
+}
+function setAutoStatus(t){$("autoStatus").textContent=t;}
+function toggleAuto(target,simple){
+  if(autoOn){stopAuto("Auto-skan zatrzymany — kadrów: "+frames.length);return;}
+  target=target||12;
+  var start=function(){
+    if(!$("cam").videoWidth){say("Najpierw włącz kamerę.");return;}
+    autoOn=true;autoSt=createAutoState(target,simple);
+    $("autoBtn").textContent="⏹ Stop auto-skanu";
+    setAutoStatus("Szukam przedmiotu w ramce… postaw go na kartce/talerzu, w środku żółtej ramki.");
+    speak(simple?"Skanuję. Obracaj przedmiot powoli, zapiszę 12 kadrów.":"Auto-skan dokładny. Obracaj przedmiot powoli.");
+    autoLoop();
+  };
+  if($("cam").videoWidth)start();
+  else startCam().then(function(ok){if(ok)setTimeout(start,600);});
+}
+function stopAuto(msg){
+  autoOn=false;$("autoBtn").textContent="📦 Skanuj pudełko / element — 12 kadrów samoczynnie";
+  if(msg)setAutoStatus(msg);
+  drawRing();
+}
+function autoLoop(){
+  if(!autoOn)return;
+  var frame=grabVideoFrame();
+  if(!frame){setTimeout(autoLoop,500);return;}
+  segmentFrame(frame).then(function(m){
+    if(!autoOn)return;
+    showMask(frame,m);
+    var desc=maskDescriptor(m),sharp=sharpness(frame);
+    var dec=autoDecide(autoSt,desc,sharp,Date.now());
+    if(dec.action==="capture"){
+      autoNoteSaved(autoSt,desc,Date.now());
+      addFrameData(frame,m);beep(880);
+      setAutoStatus("Kadr "+autoSt.saved.length+"/"+autoSt.target+" zapisany ✔ — obracaj dalej");
+      speak("Kadr "+autoSt.saved.length+" z "+autoSt.target);
+      drawRing();
+      if(autoSt.done){
+        beep(1320);var t=autoSt.target;
+        stopAuto("Gotowe — "+t+" kadrów, buduję model…");speak("Gotowe. Buduję model.");
+        say("Auto-skan kompletny ✔ Buduję model z "+t+" kadrów…");
+        setTimeout(build,400);return;
+      }
+    }else if(dec.action==="done"){
+      stopAuto("Gotowe — buduję model…");setTimeout(build,400);return;
+    }else{
+      setAutoStatus(dec.reason);
+      if(dec.action==="reject")speak(dec.reason);
+    }
+    setTimeout(autoLoop,150);
+  }).catch(function(e){
+    if(!autoOn)return;
+    setAutoStatus(e.message+" (przedmiot na białej kartce, w środku ramki, jasne światło)");
+    setTimeout(autoLoop,700);
+  });
+}
+function loadImageFile(file){return new Promise(function(res,rej){
+  var img=new Image();img.onload=function(){res(img);};img.onerror=rej;
+  img.src=URL.createObjectURL(file);});}
+function initUI(){
+  $("imgFiles").addEventListener("change",function(e){
+    var files=[].slice.call(e.target.files);
+    (function next(i){if(i>=files.length)return;
+      loadImageFile(files[i]).then(function(img){addFrame(img,img.naturalWidth,img.naturalHeight);next(i+1);})
+      .catch(function(){say("Nie udało się wczytać zdjęcia.");next(i+1);});})(0);
+  });
+  $("vidFile").addEventListener("change",function(e){
+    var f=e.target.files[0];if(!f)return;
+    var v=document.createElement("video");v.muted=true;v.playsInline=true;
+    v.src=URL.createObjectURL(f);
+    v.onloadedmetadata=function(){
+      var N=24,dur=v.duration||0,i=0;
+      say("Wycinam "+N+" klatek z filmu…");
+      v.onseeked=function(){
+        addFrame(v,v.videoWidth,v.videoHeight);i++;
+        if(i<N)v.currentTime=dur*(i+0.5)/N;else say("Gotowe: "+frames.length+" kadrów z filmu. Zbuduj model.");
+      };
+      v.currentTime=dur*0.5/N;
+    };
+    v.onerror=function(){say("Nie udało się wczytać filmu.");};
+  });
+  var pv=$("preview"),drag=null;
+  pv.addEventListener("pointerdown",function(e){
+    if(measureTap(e))return;
+    drag=[e.clientX,e.clientY];pv.setPointerCapture(e.pointerId);});
+  pv.addEventListener("pointermove",function(e){
+    if(!drag||measureMode)return;
+    yaw+=(e.clientX-drag[0])*0.01;pitch+=(e.clientY-drag[1])*0.01;
+    pitch=Math.max(-1.2,Math.min(1.4,pitch));drag=[e.clientX,e.clientY];drawPreview();});
+  pv.addEventListener("pointerup",function(){drag=null;});
+  $("maskView").addEventListener("pointerdown",refTapHandler);
+  drawPreview();drawOverlay();drawRing();initAI();refreshLibrary();refreshProjects();drawPlate();
+}
+
+function build(dimsOverride){
+  if(building)return;
+  if(!frames.length){say("⚠ Najpierw dodaj kadry (auto-skan, kamera, film albo zdjęcia).");return;}
+  var dims=dimsOverride||currentDims();
+  if(!(dims[0]>0&&dims[1]>0&&dims[2]>0)){
+    say("⚠ Wpisz wymiary w mm (większe od zera) — tryb sylwetkowy potrzebuje wymiarów z suwmiarki.");
+    return;
+  }
+  building=true;
+  setBuildUI(true,"Przetwarzam kadry (maski AI)…",0.03);
+  ensureMasks(function(done,total){
+    setBuildUI(true,"Maski AI: kadr "+done+"/"+total,0.03+0.07*done/total);
+  }).then(function(){
+    var keptIdx=[];
+    frameMasks.forEach(function(m,i){if(m)keptIdx.push(i);});
+    var masks=keptIdx.map(function(i){return frameMasks[i];});
+    if(!masks.length)throw new Error(
+      "Żaden kadr nie ma czytelnego przedmiotu. Jednolite tło, jasne światło, przedmiot w ramce — i sprawdź zieloną maskę.");
+    var ser=serializeMasks(masks);
+    return runInWorker("silhouette",
+      {masks:ser.masks,dims:dims,knownDims:dims,dimSource:"suwmiarka",tips:[],
+       keptIndices:keptIdx},
+      ser.transfer,
+      function(phase,frac,label){setBuildUI(true,label,frac);});
+  }).then(function(r){
+    applyBuildResult(r,"silhouette");
+  }).catch(function(e){
+    if(e.cancelled)say("Budowanie anulowane. Kadry zostały — możesz zbudować ponownie.");
+    else say("⚠ "+e.message);
+  }).then(function(){
+    building=false;setBuildUI(false);
+  });
+}
+
+/* ===== v6: fotogrametria ===== */
+var cvReady=null,refMark=null,refTapArmed=false,photoAutoOn=false,photoAutoSt=null;
+/* ===== v7: budowanie w tle (Worker) z postępem, anulowaniem,
+   watchdogiem i automatycznym fallbackiem na tryb sylwetkowy ===== */
+function setBuildUI(on,label,frac){
+  $("buildBox").style.display=on?"block":"none";
+  if(label)$("buildStage").textContent=label;
+  if(frac!==undefined)$("buildBar").style.width=
+    Math.max(0,Math.min(100,Math.round(frac*100)))+"%";
+  $("buildPhotoBtn").disabled=on;
+  $("buildSilBtn").disabled=on;
+}
+function flatToTris(flat){
+  var out=[];
+  for(var i=0;i<flat.length;i+=9)
+    out.push([[flat[i],flat[i+1],flat[i+2]],
+              [flat[i+3],flat[i+4],flat[i+5]],
+              [flat[i+6],flat[i+7],flat[i+8]]]);
+  return out;
+}
+function serializeViews(views){
+  var transfer=[];
+  var out=views.map(function(v){
+    var imgData=new Uint8ClampedArray(v.img.data);
+    var maskData=new Uint8Array(v.mask.data);
+    transfer.push(imgData.buffer,maskData.buffer);
+    return{img:{width:v.img.width,height:v.img.height,data:imgData},
+      mask:{w:v.mask.w,h:v.mask.h,data:maskData,bbox:v.mask.bbox.slice(),
+        count:v.mask.count,coverage:v.mask.coverage,
+        warnings:v.mask.warnings||[],crop:v.mask.crop},
+      index:v.index,sharp:v.sharp};
+  });
+  return{views:out,transfer:transfer};
+}
+function serializeMasks(masks){
+  var transfer=[];
+  var out=masks.map(function(m){
+    var d=new Uint8Array(m.data);transfer.push(d.buffer);
+    return{w:m.w,h:m.h,data:d,bbox:m.bbox.slice(),count:m.count,
+      coverage:m.coverage,warnings:m.warnings||[],crop:m.crop};
+  });
+  return{masks:out,transfer:transfer};
+}
+function runInWorker(type,payload,transfer,onProgress){
+  return new Promise(function(resolve,reject){
+    var worker;
+    try{
+      if(!buildWorker)buildWorker=new Worker("build-worker.js");
+      worker=buildWorker;
+    }catch(e){reject(new Error("worker-unavailable: "+e.message));return;}
+    var id=++buildSeq;
+    var lastProgress=Date.now(),started=Date.now(),done=false;
+    var watchdog=setInterval(function(){
+      if(done)return;
+      var stall=Date.now()-lastProgress,total=Date.now()-started;
+      if(stall>35000||total>180000){
+        finish(new Error("timeout: budowanie trwa za długo ("+
+          Math.round(total/1000)+" s)"));
+        try{worker.terminate();}catch(e){}
+        if(buildWorker===worker)buildWorker=null;
+      }
+    },2000);
+    function finish(err,res){
+      if(done)return;done=true;
+      clearInterval(watchdog);
+      worker.removeEventListener("message",onMsg);
+      worker.removeEventListener("error",onErr);
+      if(buildState&&buildState.id===id)buildState=null;
+      if(err)reject(err);else resolve(res);
+    }
+    function onMsg(e){
+      var m=e.data||{};
+      if(m.id!==id)return;
+      if(m.type==="progress"){
+        lastProgress=Date.now();
+        if(m.dims)lastPhotoDims=m.dims;
+        onProgress(m.phase,m.frac,m.label,m);
+      }else if(m.type==="result")finish(null,m);
+      else if(m.type==="error"){
+        var err=new Error(m.message);err.cancelled=!!m.cancelled;
+        finish(err);
+      }
+    }
+    function onErr(e){
+      finish(new Error("worker-error: "+(e.message||"błąd workera")));
+      if(buildWorker===worker)buildWorker=null;
+    }
+    worker.addEventListener("message",onMsg);
+    worker.addEventListener("error",onErr);
+    buildState={id:id,worker:worker,cancel:function(){
+      try{worker.postMessage({type:"cancel"});}catch(e){}
+      setTimeout(function(){
+        if(!done){
+          try{worker.terminate();}catch(e){}
+          if(buildWorker===worker)buildWorker=null;
+          var err=new Error("Anulowano budowanie.");err.cancelled=true;
+          finish(err);
+        }
+      },1200);
+    }};
+    try{
+      worker.postMessage(Object.assign({id:id,type:type},payload),transfer||[]);
+    }catch(e){finish(new Error("worker-unavailable: "+e.message));}
+  });
+}
+function cancelBuild(){
+  if(buildState&&buildState.cancel){
+    setBuildUI(true,"Anuluję budowanie…");
+    buildState.cancel();
+  }
+}
+function estimateDimsFromMasks(masks){
+  var aspects=masks.map(function(m){
+    var b=m.bbox;return (b[2]-b[0]+1)/Math.max(1,b[3]-b[1]+1);})
+    .sort(function(a,b){return a-b;});
+  var med=aspects[Math.floor(aspects.length/2)]||1;
+  var W=60,H=Math.max(10,Math.min(120,W/Math.max(0.2,med))),D=W*0.5;
+  return[W,D,H];
+}
+function applyBuildResult(r,kind,note){
+  model=r.model;
+  tris=placeOnPlate(flatToTris(r.trisFlat));
+  triColors=null;measurePts=[];
+  lastFidelity=r.fidelity||null;
+  lastAzimuths=r.azimuths||null;
+  lastKeptIndices=r.keptIndices||null;
+  lastElevation=r.elevation||0;
+  lastFootprintAlign=r.footprintAlign||null;
+  lastScaleGuessed=!!r.scaleGuessed||
+    /zgad|szacunek/i.test(r.dimSource||"");
+  previewCache=null;
+  if(r.dims){
+    // v7.1: wymiarów modelu NIE wpisujemy do pól suwmiarki — zgadnięte
+    // liczby wracały potem jako "pewne" przy kolejnym budowaniu
+    model.W=r.dims[0];model.D=r.dims[1];model.H=r.dims[2];
+  }
+  var fits=r.dims&&(r.dims[0]<=256&&r.dims[1]<=256)?
+    "mieści się na płycie P2S ✔":"UWAGA: większy niż płyta P2S 256×256!";
+  var lines=[];
+  if(note)lines.push(note);
+  lines.push(kind==="photo"?"Model z fotogrametrii gotowy ✔":
+    "Model z trybu sylwetkowego gotowy ✔");
+  if(r.totalMatches!==undefined)
+    lines.push("Dopasowanych cech: "+r.totalMatches+
+      ", punktów 3D: "+r.points+", par zdjęć: "+r.pairsUsed+
+      " ("+r.featureMethod+")");
+  if(r.orbit!==undefined)
+    lines.push("Tryb: "+(r.orbit?"dookoła 360°":
+      "ściana, rozpiętość ujęć ok. "+r.spanDeg+"°"));
+  if(r.dims)lines.push("Wymiary modelu: "+
+    r.dims.map(function(v){return v.toFixed(1);}).join("×")+
+    " mm, "+fits+"\nSkala: "+(r.dimSource||"suwmiarka"));
+  if(lastScaleGuessed)lines.push(
+    "⚠ UWAGA: rozmiar jest ZGADYWANY (proporcje ze zdjęć są ok, "+
+    "ale bezwzględna skala nieznana). Wpisz długość przedmiotu "+
+    "suwmiarką w punkcie 3 albo połóż monetę przy obiekcie "+
+    "i zbuduj ponownie, zanim wydrukujesz.");
+  if(r.fidelity)lines.push("Odwzorowanie sylwetek: "+
+    (r.fidelity.meanIoU*100).toFixed(1)+"%");
+  if(r.totalMs)lines.push("Czas budowania: "+
+    (r.totalMs/1000).toFixed(1)+" s");
+  if(r.tips&&r.tips.length)lines.push("💡 "+r.tips.join("\n💡 "));
+  lines.push("Obróć model palcem. Zapis STL/3MF w punkcie 7.");
+  say(lines.join("\n"));
+  drawPreview();showQuality();drawOverlay();
+  // kolor ze zdjęć na podgląd (w tle, po oddaniu wątku)
+  setTimeout(function(){
+    try{
+      if(frames.length&&model){
+        triColors=sampleTriColors();
+        drawPreview();
+      }
+    }catch(e){}
+  },60);
+  speak(lastScaleGuessed?
+    "Model gotowy, ale skala zgadywana. Wpisz długość suwmiarką albo połóż monetę i zbuduj ponownie.":
+    "Model gotowy."+(r.dims?" Wymiary "+Math.round(r.dims[0])+" na "+
+    Math.round(r.dims[1])+" na "+Math.round(r.dims[2])+" milimetrów.":""));
+}
+function buildSilhouetteFallback(masks,dims,reason,keptIdx){
+  var knownRaw=dims.slice(); // surowe wymiary użytkownika (z zerami)
+  var dimSource="suwmiarka";
+  if(!(dims[0]>0&&dims[1]>0&&dims[2]>0)){
+    dims=lastPhotoDims||estimateDimsFromMasks(masks);
+    dimSource=lastPhotoDims?"szacunek z fotogrametrii (sprawdź suwmiarką)":
+      "zgadnięta skala — wpisz wymiary suwmiarką i zbuduj ponownie";
+  }
+  var note="⚠ Fotogrametria nie wyszła ("+reason+
+    ") — przechodzę sama na tryb sylwetkowy.";
+  say(note);
+  speak("Fotogrametria nie wyszła. Buduję tryb sylwetkowy.");
+  var ser=serializeMasks(masks);
+  return runInWorker("silhouette",
+    {masks:ser.masks,dims:dims,knownDims:knownRaw,dimSource:dimSource,
+     keptIndices:keptIdx||masks.map(function(m,i){return i;}),
+     tips:["tryb sylwetkowy zakłada kadry dookoła co równy kąt; "+
+       "sprawdź wymiary suwmiarką przed drukiem"]},
+    ser.transfer,
+    function(phase,frac,label){setBuildUI(true,label,frac);})
+  .then(function(r){applyBuildResult(r,"silhouette",note);});
+}
+
+function loadOpenCV(){
+  if(cvReady)return cvReady;
+  cvReady=new Promise(function(resolve){
+    if(window.cv&&typeof cv.ORB==="function"){resolve(window.cv);return;}
+    var sc=document.createElement("script");sc.src="opencv.js";
+    sc.onload=function(){
+      var waited=0;
+      var iv=setInterval(function(){
+        waited+=250;
+        if(window.cv&&typeof cv.ORB==="function"){clearInterval(iv);resolve(window.cv);}
+        else if(waited>25000){clearInterval(iv);resolve(null);}
+      },250);
+    };
+    sc.onerror=function(){resolve(null);};
+    document.head.appendChild(sc);
+  });
+  return cvReady;
+}
+
+function ensureMasks(onProgress){
+  var i=0,done=0;
+  return new Promise(function(resolve){
+    (function next(){
+      if(i>=frames.length){resolve();return;}
+      var idx=i++;
+      if(frameMasks[idx]){done++;if(onProgress)onProgress(done,frames.length);next();return;}
+      segmentFrame(frames[idx]).then(function(m){
+        frameMasks[idx]=m;done++;
+        if(onProgress)onProgress(done,frames.length);
+        next();
+      }).catch(function(){done++;next();});
+    })();
+  });
+}
+
+
+function buildPhoto(){
+  if(building)return;
+  if(frames.length<4){
+    say("⚠ Fotogrametria potrzebuje min. 4 zdjęć, zalecane 12–36. Włącz auto-zapis albo dodaj zdjęcia z galerii.");
+    return;
+  }
+  var knownCheck=currentDims();
+  if(!(knownCheck[0]>0||knownCheck[1]>0||knownCheck[2]>0)&&!refMark&&
+     !scaleWarnArmed){
+    // v7.1: bez suwmiarki i bez monety skala będzie zgadywana — pytamy
+    scaleWarnArmed=true;
+    say("⚠ Nie podałeś wymiarów ani monety odniesienia.\n"+
+      "Model zbuduję z proporcji zdjęć, ale rozmiar będzie ZGADYWANY "+
+      "(szerokość przyjęta 60 mm) — pilot 180 mm wyjdzie jako 60 mm.\n\n"+
+      "Lepiej: wpisz w punkcie 3 chociaż długość przedmiotu (pole "+
+      "Szerokość) albo połóż monetę przy obiekcie i wykryj ją na górze "+
+      "ekranu.\n\nJeśli mimo to budować w zgadywanej skali, naciśnij "+
+      "przycisk fotogrametrii jeszcze raz.");
+    speak("Brak skali. Wpisz długość przedmiotu albo połóż monetę. "+
+      "Aby budować mimo to, naciśnij przycisk jeszcze raz.");
+    $("buildPhotoBtn").scrollIntoView({behavior:"smooth"});
+    return;
+  }
+  scaleWarnArmed=false;
+  building=true;lastPhotoDims=null;
+  setBuildUI(true,"Łączę zdjęcia fotogrametrią… maski AI",0.02);
+  speak("Łączę zdjęcia w tle. Możesz patrzeć na pasek postępu.");
+  var known=currentDims().map(function(v){return v>0?v:0;});
+  ensureMasks(function(done,total){
+    setBuildUI(true,"Maski AI: kadr "+done+"/"+total,0.02+0.06*done/total);
+  }).then(function(){
+    var views=[];
+    frames.forEach(function(f,i){
+      if(frameMasks[i])views.push({img:f,mask:frameMasks[i],index:i,
+        sharp:sharpness(f)});});
+    if(views.length<4)throw new Error(
+      "Za mało kadrów z czytelnym przedmiotem — sprawdź zielone maski.");
+    // raport jakości kadrów przed budowaniem
+    var sel=PhotoEngine.selectGoodViews(views,4);
+    if(sel.rejected.length){
+      $("frameQualityInfo").innerHTML="⚠ Słabe kadry do odrzucenia: "+
+        sel.rejected.map(function(r){
+          return "kadr "+(r.index+1)+" ("+r.reasons.join(", ")+")";
+        }).join("; ");
+    }else $("frameQualityInfo").textContent=
+      "✔ Wszystkie kadry wyglądają dobrze ("+views.length+").";
+    var ref=null;
+    if(refMark){
+      var vi=views.findIndex(function(v){return v.index===refMark.frameIndex;});
+      if(vi>=0)ref={mm:refMark.mm,diameterPx:refMark.diameterPx,viewIndex:vi};
+    }
+    var ser=serializeViews(views);
+    return runInWorker("photo",
+      {views:ser.views,mode:$("photoMode").value,knownDims:known,
+       reference:ref},
+      ser.transfer,
+      function(phase,frac,label){setBuildUI(true,label,frac);})
+    .catch(function(e){
+      if(e.cancelled)throw e;
+      // Worker niedostępny: ta sama rekonstrukcja na głównym wątku,
+      // ale krokami z oddawaniem wątku (UI żyje, postęp i anulowanie)
+      if(/worker-(unavailable|error)/.test(e.message)){
+        say("Budowanie w tle niedostępne ("+e.message+
+          ") — buduję krokami na ekranie, aplikacja nie zamarznie.");
+        return loadOpenCV().then(function(cv){
+          var cancelled=false;
+          buildState={cancel:function(){cancelled=true;}};
+          return PhotoEngine.reconstruct(views,{
+            cv:cv,mode:$("photoMode").value,knownDims:known,reference:ref,
+            yieldFn:function(){return new Promise(function(r){
+              setTimeout(r,0);});},
+            isCancelled:function(){return cancelled;},
+            onProgress:function(phase,frac,label,extra){
+              if(extra&&extra.dims)lastPhotoDims=extra.dims;
+              setBuildUI(true,label,frac);
+            }}).then(function(r){
+              var flat=new Float32Array(r.tris.length*9);
+              r.tris.forEach(function(t,i){
+                flat.set([t[0][0],t[0][1],t[0][2],t[1][0],t[1][1],t[1][2],
+                          t[2][0],t[2][1],t[2][2]],i*9);});
+              r.trisFlat=flat;delete r.tris;
+              if(r.keptIndices)r.keptIndices=r.keptIndices.map(
+                function(i){return views[i]?views[i].index:i;});
+              return r;
+            });
+        });
+      }
+      // fotogrametria padła / timeout: automatyczny tryb sylwetkowy
+      var masks=views.map(function(v){return v.mask;});
+      return buildSilhouetteFallback(masks,known,e.message,
+        views.map(function(v){return v.index;}))
+        .then(function(){return null;});
+    });
+  }).then(function(r){
+    if(r)applyBuildResult(r,"photo");
+  }).catch(function(e){
+    if(e.cancelled)say("Budowanie anulowane. Kadry zostały — możesz zbudować ponownie.");
+    else say("⚠ "+e.message);
+  }).then(function(){
+    building=false;setBuildUI(false);
+  });
+}
+
+function setPhotoStatus(t,pct){
+  $("photoStatus").textContent=t;
+  if(pct!==undefined)$("photoCoverage").style.width=
+    Math.max(0,Math.min(100,pct))+"%";
+}
+function togglePhotoAuto(){
+  if(photoAutoOn){photoAutoOn=false;
+    $("photoAutoBtn").textContent="📸 Fotogrametria: auto-zapis zdjęć podczas obchodzenia";
+    setPhotoStatus("Auto-zapis zatrzymany — zdjęć: "+frames.length+
+      ". Zbuduj model w punkcie 3.");return;}
+  var mode=$("photoMode").value;
+  var target=mode==="orbit"?24:(mode==="wall"?16:20);
+  var start=function(){
+    if(!$("cam").videoWidth){say("Najpierw włącz kamerę.");return;}
+    photoAutoOn=true;
+    photoAutoSt={target:target,saved:[],lastAt:0,startedAt:Date.now()};
+    $("photoAutoBtn").textContent="⏹ Stop auto-zapisu fotogrametrii";
+    setPhotoStatus(mode==="wall"?
+      "Stań z przodu obiektu, potem przesuwaj się powoli w lewo i w prawo, trzymając obiekt w ramce.":
+      "Obchodź obiekt powoli dookoła, trzymaj go w żółtej ramce.",0);
+    speak(mode==="wall"?"Zaczynam. Przesuwaj się powoli w bok.":
+      "Zaczynam. Obchodź obiekt powoli.");
+    photoAutoLoop();
+  };
+  if($("cam").videoWidth)start();
+  else startCam().then(function(ok){if(ok)setTimeout(start,600);});
+}
+function photoAutoLoop(){
+  if(!photoAutoOn)return;
+  var frame=grabVideoFrame();
+  if(!frame){setTimeout(photoAutoLoop,500);return;}
+  segmentFrame(frame).then(function(m){
+    if(!photoAutoOn)return;
+    showMask(frame,m);
+    var desc=maskDescriptor(m),sharp=sharpness(frame),la=lightAdvice(frame);
+    var st=photoAutoSt,now=Date.now();
+    var covPct=Math.round(m.coverage*100);
+    var donePct=st.saved.length/st.target*100;
+    if(m.coverage<0.015){setPhotoStatus("Obiekt za mały w ramce ("+covPct+"%) — podejdź bliżej.",donePct);}
+    else if(m.coverage>0.82){setPhotoStatus("Maska łapie tło ("+covPct+"%) — odsuń telefon, jednolite tło.",donePct);}
+    else if(!la.ok){setPhotoStatus("⚠ "+la.tips.join("; "),donePct);}
+    else if(sharp<6){setPhotoStatus("Nieostro — przytrzymaj telefon nieruchomo.",donePct);}
+    else{
+      var dist=st.saved.length?sigDistance(desc,st.saved[st.saved.length-1]):1;
+      var since=st.saved.length?now-st.lastAt:now-st.startedAt;
+      if((dist>=0.045||(since>3500&&dist>0.02))&&now-st.lastAt>1100){
+        st.saved.push(desc);st.lastAt=now;
+        addFrameData(frame,m);beep(880);
+        var pct=st.saved.length/st.target*100;
+        setPhotoStatus("Zdjęcie "+st.saved.length+"/"+st.target+
+          " zapisane ✔ — przesuwaj się dalej powoli.",pct);
+        if(st.saved.length%4===0||st.saved.length>=st.target)
+          speak("Zdjęć "+st.saved.length+" z "+st.target);
+        if(st.saved.length>=st.target){
+          photoAutoOn=false;beep(1320);
+          $("photoAutoBtn").textContent="📸 Fotogrametria: auto-zapis zdjęć podczas obchodzenia";
+          setPhotoStatus("Komplet zdjęć ✔ Łączę je w model…",100);
+          speak("Komplet. Łączę zdjęcia w model.");
+          setTimeout(buildPhoto,400);return;
+        }
+      }else{
+        setPhotoStatus("Zdjęć "+st.saved.length+"/"+st.target+
+          " — przesuwaj się dalej w bok (nowe ujęcie).",donePct);
+      }
+    }
+    setTimeout(photoAutoLoop,220);
+  }).catch(function(e){
+    if(!photoAutoOn)return;
+    setPhotoStatus(e.message);setTimeout(photoAutoLoop,700);
+  });
+}
+function refView(){
+  if(!frames.length)return null;
+  var i=frames.length-1;
+  return{frameIndex:i,view:{img:frames[i],mask:frameMasks[i]}};
+}
+function applyRef(det,frameIndex){
+  if(!det){$("refInfo").innerHTML="<span class='warn'>⚠ Nie wykryłem odniesienia. Dotknij środka monety na podglądzie maski albo popraw światło.</span>";return;}
+  refMark={mm:det.mm,diameterPx:det.diameterPx,frameIndex:frameIndex,type:det.type};
+  $("refInfo").innerHTML="✔ Odniesienie wykryte ("+det.method+"): "+
+    det.diameterPx.toFixed(0)+" px = "+det.mm+" mm. Skala modelu ustawiona z odniesienia; wymiary z suwmiarki w punkcie 3 mają pierwszeństwo.";
+  speak("Moneta wykryta. Skala ustawiona.");
+}
+function autoDetectRef(){
+  var type=$("refType").value;
+  if(!type){$("refInfo").textContent="Wybierz najpierw rodzaj odniesienia z listy.";return;}
+  ensureMasks().then(function(){
+    var rv=refView();
+    if(!rv||!rv.view.mask){$("refInfo").textContent="Najpierw dodaj kadr z monetą przy obiekcie.";return;}
+    loadOpenCV().then(function(cv){
+      applyRef(PhotoEngine.detectReference(rv.view,type,null,cv),rv.frameIndex);
+    });
+  });
+}
+function armRefTap(){
+  var type=$("refType").value;
+  if(!type){$("refInfo").textContent="Wybierz najpierw rodzaj odniesienia z listy.";return;}
+  refTapArmed=true;
+  $("refInfo").innerHTML="👆 Dotknij teraz <b>środka monety / kartki</b> na zielonym podglądzie maski powyżej.";
+  $("maskView").scrollIntoView({behavior:"smooth"});
+}
+function refTapHandler(e){
+  if(!refTapArmed)return;
+  refTapArmed=false;
+  var rv=refView();if(!rv||!rv.view.mask)return;
+  var rect=$("maskView").getBoundingClientRect();
+  var x=(e.clientX-rect.left)/rect.width*rv.view.mask.w;
+  var y=(e.clientY-rect.top)/rect.height*rv.view.mask.h;
+  loadOpenCV().then(function(cv){
+    applyRef(PhotoEngine.detectReference(rv.view,$("refType").value,[x,y],cv),
+      rv.frameIndex);
+  });
+}
+
+
+/* v7.1: podgląd z gładkim cieniowaniem. Wcześniej rysowany był co
+   któryś trójkąt (stride) płaskim kolorem — stąd ciemna bryła
+   z widoczną siatką. Teraz: siatka uproszczona do ~12 tys. trójkątów
+   rysowana w całości, normalne wierzchołkowe, jasność normalizowana. */
+function buildPreviewCache(){
+  var dec=tris.length>17000?decimateTris(tris,16000):tris;
+  var m=weld(dec),verts=m.verts,faces=m.faces,V=verts.length;
+  var normals=new Float64Array(V*3);
+  faces.forEach(function(f){
+    var a=verts[f[0]],b=verts[f[1]],c=verts[f[2]];
+    var ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2];
+    var vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+    var nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+    f.forEach(function(vi){
+      normals[vi*3]+=nx;normals[vi*3+1]+=ny;normals[vi*3+2]+=nz;});
+  });
+  for(var i=0;i<V;i++){
+    var l=Math.hypot(normals[i*3],normals[i*3+1],normals[i*3+2])||1;
+    normals[i*3]/=l;normals[i*3+1]/=l;normals[i*3+2]/=l;
+  }
+  // kolory wierzchołków: średnia kolorów trójkątów pełnej siatki
+  // przypisana do najbliższego wierzchołka siatki podglądu jest droga;
+  // zamiast tego kolor trójkąta podglądu z próbkowania w jego środku
+  // robi sampleTriColors na żądanie — tu uśredniamy triColors po
+  // trójkątach źródłowych o zbliżonym środku przez siatkę przestrzenną
+  var vertColors=null;
+  if(triColors&&triColors.length===tris.length){
+    var stats=meshStats(tris);
+    var cell=Math.max(stats.bbox[0],stats.bbox[1],stats.bbox[2])/48||1;
+    var grid={};
+    tris.forEach(function(t,ti){
+      var cx=(t[0][0]+t[1][0]+t[2][0])/3,
+          cy=(t[0][1]+t[1][1]+t[2][1])/3,
+          cz=(t[0][2]+t[1][2]+t[2][2])/3;
+      var k=Math.floor(cx/cell)+","+Math.floor(cy/cell)+","+
+            Math.floor(cz/cell);
+      var g=grid[k]||(grid[k]=[0,0,0,0]);
+      g[0]+=triColors[ti][0];g[1]+=triColors[ti][1];
+      g[2]+=triColors[ti][2];g[3]++;
+    });
+    vertColors=verts.map(function(p){
+      var g=grid[Math.floor(p[0]/cell)+","+Math.floor(p[1]/cell)+","+
+                 Math.floor(p[2]/cell)];
+      if(!g){
+        // szukaj w sąsiednich komórkach
+        outer:
+        for(var dz=-1;dz<=1;dz++)for(var dy=-1;dy<=1;dy++)
+        for(var dx=-1;dx<=1;dx++){
+          g=grid[(Math.floor(p[0]/cell)+dx)+","+
+                 (Math.floor(p[1]/cell)+dy)+","+
+                 (Math.floor(p[2]/cell)+dz)];
+          if(g)break outer;
+        }
+      }
+      return g?[g[0]/g[3],g[1]/g[3],g[2]/g[3]]:[170,175,185];
+    });
+  }
+  return{verts:verts,faces:faces,normals:normals,vertColors:vertColors,
+         srcTris:tris,srcColors:triColors};
+}
+function liftColor(c){
+  // v7.3: łagodniejszy lift + wzmocnienie nasycenia — gamma 0,55
+  // robiła z zielonego plastiku bladą szarość
+  var lifted=c.map(function(v){
+    return 255*Math.pow(Math.max(0,Math.min(255,v))/255,0.72);});
+  var gray=0.299*lifted[0]+0.587*lifted[1]+0.114*lifted[2];
+  return lifted.map(function(v){
+    return Math.max(0,Math.min(255,gray+(v-gray)*1.35));});
+}
+function drawPreview(){
+  var c=$("preview"),g=c.getContext("2d");
+  var grad=g.createLinearGradient(0,0,0,c.height);
+  grad.addColorStop(0,"#141b28");grad.addColorStop(1,"#0b0f16");
+  g.fillStyle=grad;g.fillRect(0,0,c.width,c.height);
+  if(!tris||!model){
+    g.fillStyle="#9fb3cc";g.font="20px sans-serif";g.textAlign="center";
+    g.fillText("Tu pojawi się model 3D",c.width/2,c.height/2);return;
+  }
+  if(!previewCache||previewCache.srcTris!==tris||
+     previewCache.srcColors!==triColors)
+    previewCache=buildPreviewCache();
+  var pc=previewCache,verts=pc.verts,faces=pc.faces;
+  var stats=meshStats(tris);
+  var cx0=(stats.min[0]+stats.max[0])/2;
+  var cy0=(stats.min[1]+stats.max[1])/2;
+  var cz0=(stats.min[2]+stats.max[2])/2;
+  var cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  function proj(p){
+    var x=p[0]-cx0,y=p[1]-cy0,z=p[2]-cz0;
+    var x1=x*cy-y*sy,y1=x*sy+y*cy;
+    var z2=z*cp-y1*sp,y2=z*sp+y1*cp;
+    return[x1,z2,y2];
+  }
+  function rotN(nx,ny,nz){
+    var x1=nx*cy-ny*sy,y1=nx*sy+ny*cy;
+    return[x1,nz*cp-y1*sp,y1*cp+nz*sp];
+  }
+  var projVerts=verts.map(proj);
+  var mnx=1e9,mxx=-1e9,mny=1e9,mxy=-1e9;
+  projVerts.forEach(function(p){
+    if(p[0]<mnx)mnx=p[0];if(p[0]>mxx)mxx=p[0];
+    if(p[1]<mny)mny=p[1];if(p[1]>mxy)mxy=p[1];});
+  var sc=Math.min((c.width-30)/Math.max(1,mxx-mnx),
+                  (c.height-30)/Math.max(1,mxy-mny));
+  var ox=c.width/2-(mnx+mxx)/2*sc,oy=c.height/2+(mny+mxy)/2*sc;
+  // światła: główne z góry-przodu + wypełniające, ambient wysoki
+  var L1=[-0.35,0.75,0.55],L2=[0.6,0.15,0.4];
+  function shade(vi){
+    var n=rotN(pc.normals[vi*3],pc.normals[vi*3+1],pc.normals[vi*3+2]);
+    var d1=Math.max(0,n[0]*L1[0]+n[1]*L1[1]+n[2]*L1[2]);
+    var d2=Math.max(0,n[0]*L2[0]+n[1]*L2[1]+n[2]*L2[2]);
+    return 0.52+0.55*d1+0.25*d2;
+  }
+  var order=faces.map(function(f,i){
+    return{i:i,depth:(projVerts[f[0]][2]+projVerts[f[1]][2]+
+                      projVerts[f[2]][2])/3};});
+  order.sort(function(a,b){return a.depth-b.depth;});
+  order.forEach(function(o){
+    var f=faces[o.i];
+    var light=(shade(f[0])+shade(f[1])+shade(f[2]))/3;
+    var col;
+    if(pc.vertColors){
+      var avg=[0,1,2].map(function(k){
+        return (pc.vertColors[f[0]][k]+pc.vertColors[f[1]][k]+
+                pc.vertColors[f[2]][k])/3;});
+      col=liftColor(avg);
+    }else col=[120,165,220];
+    var fill="rgb("+Math.min(255,Math.round(col[0]*light))+","+
+      Math.min(255,Math.round(col[1]*light))+","+
+      Math.min(255,Math.round(col[2]*light))+")";
+    g.fillStyle=fill;g.strokeStyle=fill;g.lineWidth=1;
+    g.beginPath();
+    f.forEach(function(vi,i){
+      var X=ox+projVerts[vi][0]*sc,Y=oy-projVerts[vi][1]*sc;
+      if(i===0)g.moveTo(X,Y);else g.lineTo(X,Y);});
+    g.closePath();g.fill();g.stroke();
+  });
+  previewProj={proj:proj,ox:ox,oy:oy,sc:sc};
+  if(measurePts.length){
+    g.strokeStyle="#ffd23f";g.lineWidth=3;g.fillStyle="#ffd23f";
+    var screen=measurePts.map(function(p){
+      var q=proj(p);return[ox+q[0]*sc,oy-q[1]*sc];});
+    if(screen.length===2){
+      g.beginPath();g.moveTo(screen[0][0],screen[0][1]);
+      g.lineTo(screen[1][0],screen[1][1]);g.stroke();
+      var dist=measureDistance(measurePts[0],measurePts[1]);
+      g.font="bold 24px sans-serif";g.textAlign="center";
+      g.fillText(dist.toFixed(1)+" mm",
+        (screen[0][0]+screen[1][0])/2,(screen[0][1]+screen[1][1])/2-12);
+    }
+    screen.forEach(function(p){
+      g.beginPath();g.arc(p[0],p[1],9,0,Math.PI*2);g.fill();});
+  }
+}
+/* v7.1: nakładka podobieństwa — kadr + maska AI (zielona) +
+   sylwetka modelu (czerwona) + zgodność w % */
+function drawOverlay(){
+  var c=$("overlayView");if(!c)return;
+  var g=c.getContext("2d");
+  g.fillStyle="#0d1119";g.fillRect(0,0,c.width,c.height);
+  var info=$("overlayInfo");
+  if(!model||!model.vox||!lastAzimuths||!lastKeptIndices||
+     !lastKeptIndices.length){
+    g.fillStyle="#9fb3cc";g.font="18px sans-serif";g.textAlign="center";
+    g.fillText("Nakładka podobieństwa pojawi się po zbudowaniu modelu",
+      c.width/2,c.height/2);
+    return;
+  }
+  var fid=lastFidelity;
+  var vi=fid&&fid.overlayIndex!==undefined?fid.overlayIndex:0;
+  if(vi>=lastKeptIndices.length)vi=0;
+  var frameIdx=lastKeptIndices[vi];
+  var frame=frames[frameIdx],mask=frameMasks[frameIdx];
+  if(!frame||!mask){info.textContent="Brak kadru do nakładki.";return;}
+  var az=lastAzimuths[vi]||0;
+  var fpAlign=lastFootprintAlign&&lastFootprintAlign[vi];
+  var W=model.W,D=model.D,H=model.H;
+  var elev=lastElevation||0,ce=Math.cos(elev),se=Math.sin(elev);
+  var ca=Math.cos(az),sa=Math.sin(az);
+  var silW=Math.abs(W*ca)+Math.abs(D*sa);
+  var silH=H*ce+(Math.abs(W*sa)+Math.abs(D*ca))*se;
+  // rzut bryły na siatkę sylwetki (ta sama projekcja co ocena zgodności)
+  var S=160,proj=new Uint8Array(S*S);
+  if(fpAlign){
+    // rzut z góry: footprint obrócony osią główną kadru
+    var occ=new Uint8Array(model.nx*model.ny);
+    for(var oz=0;oz<model.nz;oz++)for(var oy2=0;oy2<model.ny;oy2++)
+    for(var ox2=0;ox2<model.nx;ox2++)
+      if(model.vox[(oz*model.ny+oy2)*model.nx+ox2])occ[oy2*model.nx+ox2]=1;
+    var bb=mask.bbox,fca=Math.cos(fpAlign.angle),fsa=Math.sin(fpAlign.angle);
+    for(var gy=0;gy<S;gy++)for(var gx=0;gx<S;gx++){
+      var mx2=bb[0]+(gx+0.5)/S*(bb[2]-bb[0]);
+      var my2=bb[1]+(gy+0.5)/S*(bb[3]-bb[1]);
+      var dx2=mx2-fpAlign.cx,dy2=my2-fpAlign.cy;
+      // v7.2: ta sama projekcja i jedna skala px/mm co ocena zgodności
+      // (wcześniej długość/szerokość każdego kadru z osobna)
+      var u2,v2;
+      if(fpAlign.scale&&fpAlign.W){
+        u2=(dx2*fca+dy2*fsa)*fpAlign.flip/(fpAlign.W*fpAlign.scale)+0.5;
+        v2=(-dx2*fsa+dy2*fca)/(fpAlign.D*fpAlign.scale)+0.5;
+      }else{
+        u2=(dx2*fca+dy2*fsa)*fpAlign.flip/fpAlign.len+0.5;
+        v2=(-dx2*fsa+dy2*fca)/fpAlign.wid+0.5;
+      }
+      var ix2=Math.floor(u2*model.nx),iy2=Math.floor(v2*model.ny);
+      if(ix2>=0&&ix2<model.nx&&iy2>=0&&iy2<model.ny&&occ[iy2*model.nx+ix2])
+        proj[gy*S+gx]=1;
+    }
+  }else{
+    for(var z=0;z<model.nz;z++)for(var y=0;y<model.ny;y++)
+    for(var x=0;x<model.nx;x++){
+      if(!model.vox[(z*model.ny+y)*model.nx+x])continue;
+      var xm=(x+0.5)/model.nx*W-W/2,ym=(y+0.5)/model.ny*D-D/2;
+      var zc=(z+0.5)/model.nz*H-H/2;
+      var u=(xm*ca+ym*sa)/silW+0.5;
+      var v=0.5+(zc*ce+(-xm*sa+ym*ca)*se)/silH;
+      var px=Math.floor(u*S),py=Math.floor((1-v)*S);
+      if(px>=0&&px<S&&py>=0&&py<S)proj[py*S+px]=1;
+    }
+  }
+  // kadr przycięty do bbox maski z marginesem
+  var b=mask.bbox,cr=mask.crop||{x:0,y:0};
+  var padX=(b[2]-b[0])*0.12+6,padY=(b[3]-b[1])*0.12+6;
+  var sx0=Math.max(0,b[0]-padX),sy0=Math.max(0,b[1]-padY);
+  var sx1=Math.min(mask.w-1,b[2]+padX),sy1=Math.min(mask.h-1,b[3]+padY);
+  var tmp=document.createElement("canvas");
+  tmp.width=frame.width;tmp.height=frame.height;
+  tmp.getContext("2d").putImageData(frame,0,0);
+  var sc=Math.min(c.width/(sx1-sx0),c.height/(sy1-sy0));
+  var dw=(sx1-sx0)*sc,dh=(sy1-sy0)*sc;
+  var ox=(c.width-dw)/2,oy=(c.height-dh)/2;
+  g.drawImage(tmp,sx0+cr.x,sy0+cr.y,sx1-sx0,sy1-sy0,ox,oy,dw,dh);
+  function X(u){return ox+(b[0]+u*(b[2]-b[0])-sx0)*sc;}
+  function Y(v){return oy+(b[3]-v*(b[3]-b[1])-sy0)*sc;}
+  // maska AI zielona
+  var step=Math.max(1,Math.floor((b[2]-b[0])/S));
+  g.fillStyle="rgba(30,220,90,0.35)";
+  for(var my=b[1];my<=b[3];my+=step)for(var mx=b[0];mx<=b[2];mx+=step){
+    if(!mask.data[my*mask.w+mx])continue;
+    g.fillRect(ox+(mx-sx0)*sc,oy+(my-sy0)*sc,step*sc+1,step*sc+1);
+  }
+  // sylwetka modelu czerwona (wypełnienie + kontur)
+  g.fillStyle="rgba(255,60,60,0.30)";
+  var cw=(X(1)-X(0))/S,ch=(Y(0)-Y(1))/S;
+  for(var py2=0;py2<S;py2++)for(var px2=0;px2<S;px2++){
+    if(!proj[py2*S+px2])continue;
+    g.fillRect(X(px2/S),Y(1-py2/S),cw+1,ch+1);
+  }
+  g.strokeStyle="#ff4040";g.lineWidth=2;
+  for(var py3=0;py3<S;py3++)for(var px3=0;px3<S;px3++){
+    if(!proj[py3*S+px3])continue;
+    var edge=px3===0||py3===0||px3===S-1||py3===S-1||
+      !proj[py3*S+px3-1]||!proj[py3*S+px3+1]||
+      !proj[(py3-1)*S+px3]||!proj[(py3+1)*S+px3];
+    if(edge)g.strokeRect(X(px3/S),Y(1-py3/S),cw,ch);
+  }
+  var pct=fid?Math.round(fid.meanIoU*100):null;
+  var framePct=fid&&fid.perFrame&&fid.perFrame[vi]!==undefined?
+    Math.round(fid.perFrame[vi]*100):pct;
+  var txt="Podobieństwo sylwetek: <b>"+(pct!==null?pct+"%":"—")+
+    "</b> średnio ze wszystkich kadrów (ten kadr: "+framePct+
+    "%). Zielona = przedmiot na zdjęciu (maska AI), czerwona = "+
+    "sylwetka modelu. Pokrycie zieleni czerwienią = model podobny "+
+    "do zdjęć.";
+  if(pct!==null&&pct<80)
+    txt+="<br><span class='warn'>⚠ Zgodność niska — popraw: dorób "+
+      "ujęcia z boków (pełne dookoła albo szerszy łuk przy ścianie), "+
+      "postaw przedmiot na białej kartce, doświetl równo, trzymaj "+
+      "przedmiot cały w ramce i mniej więcej w tej samej odległości.</span>";
+  else if(pct!==null&&pct<92)
+    txt+="<br>Dobra zgodność. Jeszcze lepsza: więcej kadrów co ok. "+
+      "15°, kartka zamiast wzorzystego tła, równe światło.";
+  info.innerHTML=txt;
+}
+function toggleMeasure(){
+  measureMode=!measureMode;measurePts=[];
+  $("measureBtn").textContent=measureMode?
+    "📏 Pomiar włączony — dotknij 2 punktów na modelu (kliknij, aby wyłączyć)":
+    "📏 Zmierz na modelu (dotknij 2 punktów)";
+  $("measureInfo").textContent=measureMode?
+    "Dotknij pierwszego punktu na modelu. Obracanie palcem działa po wyłączeniu pomiaru.":"";
+  drawPreview();
+}
+function measureTap(e){
+  if(!measureMode||!tris||!previewProj)return false;
+  var c=$("preview"),rect=c.getBoundingClientRect();
+  var mx=(e.clientX-rect.left)/rect.width*c.width;
+  var my=(e.clientY-rect.top)/rect.height*c.height;
+  // najblizszy rzutowany wierzcholek (probka co stride)
+  var stride=Math.max(1,Math.ceil(tris.length/6000));
+  var best=null,bestD=1e18;
+  for(var ti=0;ti<tris.length;ti+=stride){
+    for(var vi=0;vi<3;vi++){
+      var p=tris[ti][vi],q=previewProj.proj(p);
+      var X=previewProj.ox+q[0]*previewProj.sc;
+      var Y=previewProj.oy-q[1]*previewProj.sc;
+      var d=(X-mx)*(X-mx)+(Y-my)*(Y-my);
+      if(d<bestD){bestD=d;best=p;}
+    }
+  }
+  if(!best||bestD>120*120){
+    $("measureInfo").textContent="Dotknij bliżej modelu.";
+    return true;
+  }
+  if(measurePts.length>=2)measurePts=[];
+  measurePts.push(best.slice());
+  if(measurePts.length===1)
+    $("measureInfo").textContent="Punkt 1 zaznaczony — dotknij drugiego punktu.";
+  else{
+    var dist=measureDistance(measurePts[0],measurePts[1]);
+    $("measureInfo").innerHTML="<b>Odległość: "+dist.toFixed(1)+" mm</b>"+
+      " (punkty na powierzchni modelu; dokładność jak skanu)."+
+      " Dotknij ponownie, aby zmierzyć jeszcze raz.";
+    speak("Odległość "+dist.toFixed(0)+" milimetrów.");
+  }
+  drawPreview();
+  return true;
+}
+function applyCarTolerance(){
+  if(!needModel())return;
+  tris=applyTolerance(tris,0.4);
+  triColors=null;
+  var s=meshStats(tris);
+  model.W=s.bbox[0];model.D=s.bbox[1];model.H=s.bbox[2];
+  $("dimW").value=s.bbox[0].toFixed(1);
+  $("dimD").value=s.bbox[1].toFixed(1);
+  $("dimH").value=s.bbox[2].toFixed(1);
+  afterTool("🚗 Zastosowano tolerancję prototypu +0,4 mm w każdej osi. "+
+    "Nowe wymiary: "+s.bbox.map(function(v){return v.toFixed(1);}).join("×")+
+    " mm. Wydrukuj prototyp, przymierz w aucie i dopiero poprawiaj. "+
+    "Części nośnych/hamulcowych nie drukuj z PLA/PETG.");
+}
+function exportBambu3MF(){
+  if(!needModel())return;
+  save("skan-bambu-p2s.3mf",bambu3MF(tris,"Skan 3D MaD3D"),
+    "application/vnd.ms-package.3dmanufacturing-3dmodel+xml");
+  say("Zapisano 3MF pod Bambu Studio — model ustawiony na środku płyty P2S 256×256 mm, podstawa na stole.");
+}
+
+function toB64(bytes){var s="";for(var i=0;i<bytes.length;i+=8192)
+  s+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));return btoa(s);}
+function save(name,bytes,mime){
+  if(window.Android&&Android.saveFile){say(Android.saveFile(name,toB64(bytes),mime));}
+  else{var a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([bytes],{type:mime}));a.download=name;a.click();
+    say("Pobrano: "+name);}
+}
+function exportSTL(){
+  if(!tris){say("Najpierw zbuduj model (punkt 3).");return;}
+  save("skan-3d.stl",stlBinary(tris),"model/stl");
+}
+function exportOBJ(){
+  if(!tris){say("Najpierw zbuduj model (punkt 3).");return;}
+  save("skan-3d.obj",new TextEncoder().encode(objText(tris)),"text/plain");
+}
+/* ===== v4 UI ===== */
+var lastFidelity=null,lastQuality=null,colorData=null,lastSpoken="",lastSpeakAt=0;
+function speak(t){
+  var el=$("voiceOn");if(!el||!el.checked)return;
+  if(t===lastSpoken&&Date.now()-lastSpeakAt<6000)return;
+  lastSpoken=t;lastSpeakAt=Date.now();
+  try{
+    var u=new SpeechSynthesisUtterance(t);u.lang="pl-PL";u.rate=1.05;
+    speechSynthesis.cancel();speechSynthesis.speak(u);
+  }catch(e){}
+}
+function goMode(m){
+  if(m==="car"){$("carMode").checked=true;carModeInfo();}
+  var map={auto:1,film:2,photo:2,car:1,library:6};
+  var secs=document.querySelectorAll("section");
+  var idx={auto:1,simple:1,film:2,photo:2,car:1,library:6,wall:1,orbit:1}[m]||1;
+  if(m==="wall")$("photoMode").value="wall";
+  if(m==="orbit")$("photoMode").value="orbit";
+  if(m==="wall"||m==="orbit")speak(m==="wall"?
+    "Obiekt na ścianie. Stań z przodu, włącz auto-zapis i przesuwaj się powoli w lewo i w prawo.":
+    "Obchodź obiekt dookoła powoli, trzymaj go w ramce.");
+  if(secs[idx])secs[idx].scrollIntoView({behavior:"smooth"});
+  if(m==="auto"||m==="simple")speak("Postaw przedmiot na kartce, w środku żółtej ramki, i włącz skanowanie.");
+  if(m==="car")speak("Tryb część do auta. Zmierz część suwmiarką w trzech wymiarach.");
+}
+function carModeInfo(){
+  $("carInfo").innerHTML=$("carMode").checked?
+   "🚗 <b>Część do auta:</b> zmierz suwmiarką szerokość, głębokość, wysokość i średnice otworów/klipsów. Skan daje kształt, wymiar daje suwmiarka. Drukuj prototyp z tolerancją +0,3–0,5 mm na pasowanie, przymierz w aucie i dopiero poprawiaj. Części nośnych/hamulcowych nie drukuj z PLA/PETG.":"";
+}
+function currentDims(){return[parseFloat($("dimW").value),parseFloat($("dimD").value),parseFloat($("dimH").value)];}
+function showQuality(){
+  if(!tris)return;
+  var cd=currentDims();
+  var q=qualityReport(tris,(cd[0]>0&&cd[1]>0&&cd[2]>0)?cd:null,
+    lastFidelity);lastQuality=q;
+  var s=q.stats,f=lastFidelity;
+  $("quality").innerHTML=
+   "<b>Ocena jakości: "+q.score+"/100</b><br>"+
+   (f?("<b>Odwzorowanie sylwetek: "+(f.meanIoU*100).toFixed(1)+"%</b> (najgorszy kadr "+
+      (f.minIoU*100).toFixed(1)+"%, kadrów: "+f.frames+")"+
+      (f.meanIoU>=0.98?" ✔ cel 98% osiągnięty na sylwetkach":
+       " ⚠ poniżej celu 98% — więcej kadrów, kartka, światło, kąty co 15°")+
+      "<br><span class='small'>Pomiar: reprojekcja modelu na kadry vs maski AI. To odwzorowanie sylwetek, nie pełnego kształtu 3D — wklęsłości i zatrzaski skan upraszcza.</span><br>"):"")+
+   "Szczelność: "+(s.watertight?"✔ szczelny":"⚠ "+s.openEdges+" otwartych krawędzi")+
+   " · wymiary "+s.bbox.map(function(v){return v.toFixed(1);}).join("×")+" mm"+
+   " · objętość "+s.volumeCm3.toFixed(1)+" cm³ · trójkątów "+s.triangles+"<br>"+
+   "Przewisy: "+s.overhangPct.toFixed(0)+"% powierzchni · podstawa "+s.baseCm2.toFixed(1)+" cm²<br>"+
+   "Szacunek druku P2S (0,2 mm, 15% wypełnienia): PLA ok. "+q.pla.massG.toFixed(0)+" g / "+
+   q.pla.hours.toFixed(1)+" h · PETG ok. "+q.petg.massG.toFixed(0)+" g / "+q.petg.hours.toFixed(1)+" h<br>"+
+   "💡 "+q.tips.join("<br>💡 ");
+  drawPlate();
+}
+
+function drawPlate(){
+  var c=$("plateView");if(!c)return;var g=c.getContext("2d");
+  g.fillStyle="#141a26";g.fillRect(0,0,512,512);
+  g.strokeStyle="#39465e";g.lineWidth=2;g.strokeRect(6,6,500,500);
+  g.fillStyle="#9fb3cc";g.font="15px sans-serif";
+  g.fillText("Płyta P2S 256×256 mm",14,28);
+  if(!tris)return;
+  var s=lastQuality?lastQuality.stats:meshStats(tris),sc=500/256;
+  var stride=Math.max(1,Math.ceil(tris.length/8000));
+  g.fillStyle="rgba(47,125,246,0.55)";
+  for(var ti=0;ti<tris.length;ti+=stride){
+    var t=tris[ti];
+    g.beginPath();
+    t.forEach(function(p,i){var X=6+p[0]*sc,Y=506-p[1]*sc;
+      if(i===0)g.moveTo(X,Y);else g.lineTo(X,Y);});
+    g.closePath();g.fill();
+  }
+  g.fillStyle="#eef2f8";
+  g.fillText(s.bbox[0].toFixed(0)+"×"+s.bbox[1].toFixed(0)+
+    " mm, wys. "+s.bbox[2].toFixed(0)+" mm",14,496);
+}
+
+function afterTool(msg){triColors=null;measurePts=[];
+  if(model&&tris){var s=meshStats(tris);model.W=s.bbox[0];model.D=s.bbox[1];model.H=s.bbox[2];}
+  say(msg);drawPreview();showQuality();
+}
+function needModel(){if(!tris){say("Najpierw zbuduj model (punkt 3).");return false;}return true;}
+function toolOrient(){if(!needModel())return;
+  var r=orientForPrint(tris);tris=r.tris;
+  afterTool("Ustawiono na płycie P2S: przewisy "+r.stats.overhangPct.toFixed(0)+
+    "%, podstawa "+r.stats.baseCm2.toFixed(1)+" cm², wysokość "+r.stats.bbox[2].toFixed(0)+" mm.");}
+function toolRepair(){if(!needModel())return;
+  var before=meshStats(tris);tris=repairTris(tris);var after=meshStats(tris);
+  afterTool("Naprawa: otwarte krawędzie "+before.openEdges+" → "+after.openEdges+
+    (after.watertight?" ✔ szczelny":"")+", trójkątów "+after.triangles+".");}
+function toolMirror(){if(!needModel())return;
+  tris=placeOnPlate(transformTris(tris,function(p){return[-p[0],p[1],p[2]];},true));
+  afterTool("Lustro gotowe.");}
+function toolRotate(){if(!needModel())return;
+  tris=placeOnPlate(transformTris(tris,function(p){return[-p[1],p[0],p[2]];}));
+  afterTool("Obrócono o 90° na płycie.");}
+function toolSmooth(){if(!needModel())return;
+  var n=parseInt($("smoothRange").value,10);
+  if(n>0)tris=smoothTris(tris,n);
+  afterTool("Wygładzono ("+n+" przebiegów).");}
+function toolDecimate(){if(!needModel())return;
+  var target=parseInt($("decTarget").value,10)||8000;
+  tris=repairTris(decimateTris(tris,target));
+  afterTool("Uproszczono do "+tris.length+" trójkątów.");}
+function toolScale(){if(!needModel())return;
+  var axis=parseInt($("scaleAxis").value,10),target=parseFloat($("scaleTarget").value);
+  var s=meshStats(tris);if(!(target>0)||!s.bbox[axis])return;
+  var k=target/s.bbox[axis];
+  tris=placeOnPlate(transformTris(tris,function(p){
+    return[p[0]*k,p[1]*k,p[2]*k];}));
+  ["dimW","dimD","dimH"].forEach(function(id,i){
+    if(i===axis)$(id).value=target;});
+  afterTool("Przeskalowano ×"+k.toFixed(3)+" do "+target+" mm na wybranej osi.");}
+/* --- kolory z kadrów --- */
+
+function sampleTriColors(){
+  var idx=lastKeptIndices&&lastKeptIndices.length===((lastAzimuths||[]).length)?
+    lastKeptIndices:frames.map(function(f,i){return i;});
+  var fr=idx.map(function(i){return frames[i];});
+  var mk=idx.map(function(i){return frameMasks[i];});
+  return sampleTriColorsPure(tris,fr,mk,model,lastAzimuths,lastElevation);
+}
+
+function splitColors(){
+  if(!needModel())return;
+  if(!frames.length){say("Brak kadrów — kolory biorę z kadrów skanu.");return;}
+  say("Próbkuję kolory z kadrów…");
+  setTimeout(function(){
+    var samples=sampleTriColors();
+    var k=parseInt($("colorK").value,10)||3;
+    var res=kmeansColors(samples,k);
+    var groups=res.centers.map(function(){return[];});
+    tris.forEach(function(t,i){groups[res.assign[i]].push(t);});
+    colorData={centers:res.centers,groups:groups};
+    $("colorInfo").innerHTML=res.centers.map(function(c,i){
+      return "<span style='display:inline-block;width:16px;height:16px;background:"+hexColor(c)+
+        ";border:1px solid #fff;vertical-align:middle'></span> Kolor "+(i+1)+" "+hexColor(c)+
+        ": "+groups[i].length+" trójkątów";}).join("<br>")+
+      "<br>Osobne STL per kolor nie są osobno szczelne — do AMS użyj 3MF, do druku osobno napraw w Bambu Studio.";
+    say("Podzielono na "+k+" kolory. Eksportuj STL per kolor albo 3MF pod AMS.");
+    speak("Podzielono model na kolory.");
+  },50);
+}
+function exportColorSTLs(){
+  if(!colorData){say("Najpierw podziel na kolory.");return;}
+  colorData.groups.forEach(function(g,i){
+    if(g.length)save("skan-kolor-"+(i+1)+".stl",stlBinary(g),"model/stl");});
+}
+function export3MF(){
+  if(!colorData){say("Najpierw podziel na kolory.");return;}
+  save("skan-kolory-ams.3mf",threeMF(colorData.groups,colorData.centers),
+       "application/vnd.ms-package.3dmanufacturing-3dmodel+xml");
+}
+function exportZIP(){
+  if(!needModel())return;
+  var dims=currentDims(),s=meshStats(tris);
+  var note="Skaner 3D MaD3D v4.0\nWymiary z suwmiarki: "+dims.join(" x ")+" mm\n"+
+    "Model: "+s.bbox.map(function(v){return v.toFixed(1);}).join(" x ")+" mm, objetosc "+
+    s.volumeCm3.toFixed(1)+" cm3, trojkatow "+s.triangles+", szczelny: "+(s.watertight?"tak":"nie")+"\n"+
+    (lastFidelity?("Odwzorowanie sylwetek: "+(lastFidelity.meanIoU*100).toFixed(1)+
+      "% (reprojekcja na "+lastFidelity.frames+" kadrów)\n"):"")+
+    ($("carMode").checked?"Tryb czesc do auta: prototyp z tolerancja +0,3-0,5 mm, przymierzyc w aucie.\n":"")+
+    "Druk: Bambu P2S, plyta 256x256 mm.\n";
+  var enc=new TextEncoder();
+  save("skan-pakiet.zip",zipStore([
+    {name:"skan-3d.stl",data:stlBinary(tris)},
+    {name:"skan-3d.obj",data:enc.encode(objText(tris))},
+    {name:"notatka.txt",data:enc.encode(note)}]),"application/zip");
+}
+/* --- biblioteka (IndexedDB, zapasowo localStorage) --- */
+function libDB(){return new Promise(function(res,rej){
+  if(!window.indexedDB){rej(new Error("brak IndexedDB"));return;}
+  var r=indexedDB.open("skaner3d",1);
+  r.onupgradeneeded=function(){r.result.createObjectStore("scans",{keyPath:"id"});};
+  r.onsuccess=function(){res(r.result);};r.onerror=function(){rej(r.error);};});}
+function libAll(){
+  return libDB().then(function(db){return new Promise(function(res,rej){
+    var tx=db.transaction("scans").objectStore("scans").getAll();
+    tx.onsuccess=function(){res(tx.result||[]);};tx.onerror=function(){rej(tx.error);};});})
+  .catch(function(){
+    try{return JSON.parse(localStorage.getItem("skaner3d-scans")||"[]");}catch(e){return[];}});
+}
+function libPut(rec){
+  return libDB().then(function(db){return new Promise(function(res,rej){
+    var tx=db.transaction("scans","readwrite").objectStore("scans").put(rec);
+    tx.onsuccess=function(){res();};tx.onerror=function(){rej(tx.error);};});})
+  .catch(function(){
+    return libAll().then(function(all){
+      all=all.filter(function(x){return x.id!==rec.id;});all.push(rec);
+      localStorage.setItem("skaner3d-scans",JSON.stringify(all));});});
+}
+function libDel(id){
+  return libDB().then(function(db){return new Promise(function(res){
+    var tx=db.transaction("scans","readwrite").objectStore("scans").delete(id);
+    tx.onsuccess=function(){res();};tx.onerror=function(){res();};});})
+  .catch(function(){return libAll().then(function(all){
+    localStorage.setItem("skaner3d-scans",
+      JSON.stringify(all.filter(function(x){return x.id!==id;})));});});
+}
+function saveToLibrary(){
+  if(!needModel())return;
+  var dims=currentDims();
+  var rec={id:Date.now(),date:new Date().toISOString(),dims:dims,
+    fidelity:lastFidelity?lastFidelity.meanIoU:null,
+    thumb:$("preview").toDataURL("image/png"),
+    stl:toB64(stlBinary(tris))};
+  libPut(rec).then(function(){say("Zapisano w bibliotece ✔");refreshLibrary();})
+  .catch(function(e){say("Nie udało się zapisać: "+e.message);});
+}
+function refreshLibrary(){
+  libAll().then(function(all){
+    all=all.filter(function(r){return r.kind!=="project";});
+    if(!all.length){$("library").textContent="Brak zapisanych skanów.";return;}
+    $("library").innerHTML=all.slice().reverse().map(function(r){
+      return "<div style='display:flex;gap:10px;align-items:center;margin:8px 0'>"+
+       "<img src='"+r.thumb+"' style='width:72px;height:56px;object-fit:cover;border-radius:8px'>"+
+       "<div>"+new Date(r.date).toLocaleString("pl-PL")+"<br>"+r.dims.join("×")+" mm"+
+       (r.fidelity?" · odwzorowanie "+(r.fidelity*100).toFixed(1)+"%":"")+"<br>"+
+       "<button onclick='libLoad("+r.id+")'>Wczytaj</button>"+
+       "<button class='alt' onclick='libExport("+r.id+")'>STL</button>"+
+       "<button class='alt' onclick='libRemove("+r.id+")'>Usuń</button></div></div>";
+    }).join("");
+  });
+}
+
+/* --- projekt skanu do wznowienia (kadry + ustawienia w IndexedDB) --- */
+function frameToDataURL(frame){
+  var c=document.createElement("canvas");
+  c.width=frame.width;c.height=frame.height;
+  c.getContext("2d").putImageData(frame,0,0);
+  return c.toDataURL("image/jpeg",0.82);
+}
+function saveProject(){
+  if(!frames.length){say("Brak kadrów — najpierw zeskanuj albo dodaj zdjęcia.");return;}
+  var rec;
+  try{
+    rec=makeProjectRecord({
+      name:"Projekt "+new Date().toLocaleString("pl-PL"),
+      frames:frames.map(frameToDataURL),
+      dims:currentDims().map(function(v){return v>0?v:0;}),
+      mode:$("photoMode").value,refMark:refMark,
+      carMode:$("carMode").checked,
+      thumb:frameToDataURL(frames[0])});
+  }catch(e){say("⚠ "+e.message);return;}
+  libPut(rec).then(function(){
+    say("Zapisano projekt skanu ✔ ("+rec.frames.length+
+      " kadrów) — wznowisz go z listy projektów w punkcie 6.");
+    refreshProjects();
+  }).catch(function(e){
+    say("Nie udało się zapisać projektu: "+e.message);});
+}
+function refreshProjects(){
+  libAll().then(function(all){
+    var projects=all.filter(validateProjectRecord);
+    if(!projects.length){
+      $("projectList").textContent="Brak zapisanych projektów skanu.";
+      return;
+    }
+    $("projectList").innerHTML="<b>Projekty do wznowienia:</b>"+
+      projects.slice().reverse().map(function(r){
+        return "<div style='display:flex;gap:10px;align-items:center;margin:8px 0'>"+
+        "<img src='"+r.thumb+"' style='width:72px;height:56px;object-fit:cover;border-radius:8px'>"+
+        "<div>"+r.name+"<br>"+r.frames.length+" kadrów · "+
+        r.dims.join("×")+" mm<br>"+
+        "<button onclick='loadProject("+r.id+")'>Wznów projekt</button>"+
+        "<button class='alt' onclick='removeProject("+r.id+")'>Usuń</button>"+
+        "</div></div>";
+      }).join("");
+  });
+}
+function loadProject(id){
+  libFind(id).then(function(r){
+    if(!validateProjectRecord(r)){say("Projekt uszkodzony.");return;}
+    frames=[];frameMasks=[];model=null;tris=null;triColors=null;
+    refresh(true);
+    var i=0;
+    (function next(){
+      if(i>=r.frames.length){
+        $("dimW").value=r.dims[0]||0;$("dimD").value=r.dims[1]||0;
+        $("dimH").value=r.dims[2]||0;
+        $("photoMode").value=r.mode||"auto";
+        $("carMode").checked=!!r.carMode;carModeInfo();
+        refMark=r.refMark||null;
+        refresh(true);drawPreview();
+        say("Wznowiono projekt ✔ ("+frames.length+
+          " kadrów). Zbuduj model w punkcie 3 albo dorób kadry.");
+        speak("Projekt wznowiony.");
+        return;
+      }
+      var img=new Image();
+      img.onload=function(){
+        var c=document.createElement("canvas");
+        c.width=img.naturalWidth;c.height=img.naturalHeight;
+        c.getContext("2d").drawImage(img,0,0);
+        var frame=c.getContext("2d").getImageData(0,0,c.width,c.height);
+        frames.push(frame);frameMasks.push(null);i++;
+        say("Wczytuję projekt… kadr "+i+"/"+r.frames.length);
+        next();
+      };
+      img.onerror=function(){i++;next();};
+      img.src=r.frames[i];
+    })();
+  });
+}
+function removeProject(id){
+  libDel(id).then(function(){refreshProjects();refreshLibrary();});
+}
+function libFind(id){return libAll().then(function(all){
+  return all.filter(function(x){return x.id===id;})[0];});}
+function libLoad(id){libFind(id).then(function(r){if(!r)return;
+  tris=parseSTL(b64ToBytes(r.stl));
+  var s=meshStats(tris);model={W:s.bbox[0],D:s.bbox[1],H:s.bbox[2]};
+  lastFidelity=r.fidelity?{meanIoU:r.fidelity,minIoU:r.fidelity,frames:0}:null;
+  drawPreview();showQuality();say("Wczytano skan z biblioteki.");});}
+function libExport(id){libFind(id).then(function(r){if(r)
+  save("skan-z-biblioteki.stl",b64ToBytes(r.stl),"model/stl");});}
+function libRemove(id){libDel(id).then(refreshLibrary);}
+
+function selfTest(){
+  try{
+    var masks=[];
+    for(var f=0;f<12;f++){
+      var w=160,h=200,data=new Uint8ClampedArray(w*h*4);
+      for(var y=0;y<h;y++)for(var x=0;x<w;x++){
+        var i=(y*w+x)*4,on=(x>55&&x<105&&y>55&&y<170)||(x>70&&x<90&&y>35&&y<=55);
+        data[i]=on?30:245;data[i+1]=on?30:245;data[i+2]=on?160:245;data[i+3]=255;}
+      masks.push(segmentMask({width:w,height:h,data:data},60,false));
+    }
+    var m=buildHull(masks,62,62,150),t=surfaceTris(m),stl=stlBinary(t);
+    say("Autotest ✔ bryła "+m.count+" wokselów, trójkątów "+t.length+
+        ", STL "+stl.length+" bajtów. Silnik działa.");
+  }catch(e){say("Autotest ⚠ "+e.message);}
+}
+if(typeof document!=="undefined"&&document.getElementById)document.addEventListener("DOMContentLoaded",initUI);
+</script>
+<script>
+/* ===== Aktualizacje w aplikacji (jak Muszka/Rzutnik) ===== */
+(function(){
+ function launchUpdatePackage(){
+  try{
+   if(location.hostname==="appassets.androidplatform.net"){
+    var target="https://appassets.androidplatform.net/assets/index.html";
+    try{window.top.location.replace(target);}catch(e){location.replace(target);}
+    return;
+   }
+  }catch(e){}
+  location.reload();
+ }
+ var updater=createSkanerUpdater({
+  fetch:function(u,o){return fetch(u,o);},
+  store:(typeof indexedDB!=="undefined")?skanerUpdateStore(indexedDB)
+   :{get:function(){return Promise.resolve(null);},
+     put:function(){return Promise.reject(new Error("brak IndexedDB"));},
+     del:function(){return Promise.resolve();}},
+  storage:localStorage,
+  toast:function(t){try{say(t);}catch(e){}},
+  saveState:function(){},
+  launch:function(){setTimeout(launchUpdatePackage,700);},
+  currentVersion:APP_VERSION,
+  manifestUrl:function(){return MANIFEST_URL;},
+  subtle:(window.crypto&&crypto.subtle)?crypto.subtle:null
+ });
+ try{document.getElementById("verLab").textContent=APP_VERSION;}catch(e){}
+ try{document.getElementById("updateBtn").onclick=function(){updater.checkUpdate();};}catch(e){}
+ setTimeout(function(){
+  fetch(MANIFEST_URL,{cache:"no-store"}).then(function(res){
+   if(!res.ok)return null;return res.json();
+  }).then(function(man){
+   if(man&&man.version&&versionNewer(man.version,APP_VERSION))
+    say("Dostępna aktualizacja Skanera "+man.version+" — przycisk „Sprawdź aktualizacje” u góry.");
+  }).catch(function(){});
+ },2500);
+ window.__skanerBooted=true;
+ try{
+  localStorage.removeItem(SKANER_BOOTING_KEY);
+  var note=localStorage.getItem(SKANER_NOTE_KEY);
+  if(note){localStorage.removeItem(SKANER_NOTE_KEY);
+   setTimeout(function(){say("Aktualizacja nie ruszyła, działa wersja wbudowana "+APP_VERSION+" ✔");},900);}
+ }catch(e){}
+})();
+</script></body></html>
