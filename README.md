@@ -18,8 +18,10 @@ nieudany start = automatyczny powrót do wersji wbudowanej.
 
 Manifest: https://orzeszekswin.github.io/skaner-3d/manifest.json
 
-W aplikacji: przycisk „🔄 Sprawdź aktualizacje” u góry. Po starcie
-aplikacja sama tylko informuje o nowej wersji, instalacja na przycisk.
+Od 7.9.0 bez guzika: po włączeniu aplikacja sama sprawdza, pobiera
+i instaluje nową wersję (cicho, gdy jest aktualna albo nie ma sieci).
+Paczka, która raz nie wystartowała, jest pomijana do następnej wersji,
+żeby nie było pętli restartów.
 
 ## Budowanie
 
@@ -35,7 +37,7 @@ node test-update.js               # test całej ścieżki aktualizacji
 
 Nowa wersja: podbij `APP_VERSION` w `app/assets/index.html`, zbuduj
 paczkę, wgraj `skaner-v<wersja>.html` i `manifest.json` do repo.
-Aplikacje u użytkowników zaktualizują się same z przycisku aktualizacji —
+Aplikacje u użytkowników zaktualizują się same po włączeniu —
 nowy APK tylko, gdy zmienią się ciężkie assety albo kod Androida.
 
 ## Układ
