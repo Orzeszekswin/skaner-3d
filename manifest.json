@@ -1,7 +1,7 @@
 {
-  "version": "7.29.0",
-  "url": "https://orzeszekswin.github.io/skaner-3d/skaner-v7.29.0.html",
-  "sha256": "a53689a5478fcabec561285c06d5bb5b2cd6908004715180313ad7d65665b058",
-  "size": 758016,
-  "notes": "Skaner 3D MaD3D 7.29.0: jeden przycisk SKANUJ z prowadzeniem aparatu na zywo, rozumienie ksztaltu, odwzorowanie szczegolow (kadry 960 px), podglad jak STL i kolory AMS."
+  "version": "7.31.0",
+  "url": "https://orzeszekswin.github.io/skaner-3d/skaner-v7.31.0.html",
+  "sha256": "3f4bb874810b6df9a31137ff5e8f1272bcbd06d40c3ac2f25fb2512136d46493",
+  "size": 768996,
+  "notes": "Skaner 3D MaD3D 7.31.0: przewodnik nie blokuje skanu (falszywe uciety, maly przedmiot, wyjscie awaryjne po 5 s), materialy pomocnicze widoczne przy skanowaniu, odwzorowanie szczegolow."
 }
