@@ -47,3 +47,17 @@ nowy APK tylko, gdy zmienią się ciężkie assety albo kod Androida.
 - `app/src/pl/mad3d/skaner/MainActivity.java` — WebView + mostek Androida
 - `update/build-package.py` — budowa paczki, manifestu i assetów APK
 - `manifest.json`, `skaner-v<wersja>.html` — hosting aktualizacji (GitHub Pages)
+
+## Aktywacja i licencja
+
+Od wersji 7.6.0 aplikacja wymaga klucza aktywacji (w kodzie są tylko
+skróty SHA-256 kluczy, nie same klucze). Klucz właściciela jest
+bezterminowy. Klucze tygodniowe, do udostępniania innym osobom, są
+ważne tylko od poniedziałku do niedzieli danego tygodnia — po tygodniu
+aplikacja sama je odrzuca i prosi o nowy klucz, więc udostępniony
+klucz nie działa wiecznie. Lista kluczy tygodniowych jest prywatna
+i nie trafia do repozytorium.
+
+Licencja: `LICENSE.md` — © 2026 Łukasz / MaD3D, wszelkie prawa
+zastrzeżone, zakaz kopiowania i rozpowszechniania bez pisemnej zgody
+właściciela.
