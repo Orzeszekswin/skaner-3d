@@ -167,6 +167,15 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 <label><input type="checkbox" id="useAI" checked onchange="updateMaskPreview()"> AI zaznacza przedmiot (U2Netp, offline w aplikacji)</label>
 <p class="small"><b>Postaw przedmiot na białej kartce</b>, w jasnym świetle. Trzymaj telefon mniej więcej na wysokości przedmiotu, lekko z góry, tak żeby przedmiot wypełniał żółtą ramkę i był w jej środku. Włącz <b>Auto-skan AI</b>: aplikacja sama zaznacza przedmiot na zielono i sama zapisuje kadr po każdym obrocie o ok. 30° (sygnał + wibracja), aż do 12 kadrów — Ty tylko powoli obracaj przedmiot na kartce i trzymaj go w ramce. Ręczny przycisk „Dodaj kadr” też działa. Zielony podgląd maski poniżej pokazuje, co aplikacja uważa za przedmiot — ma być zielony tylko przedmiot.</p>
 <canvas id="maskView" class="view" width="480" height="360"></canvas>
+<div id="brushBar" class="small">
+<button type="button" id="brushOff" onclick="setBrushMode(null)">👆 Moneta / podgląd</button>
+<button type="button" id="brushAdd" onclick="setBrushMode(1)">🖌 Domaluj</button>
+<button type="button" id="brushErase" onclick="setBrushMode(0)">🧽 Wymaż</button>
+<button type="button" id="brushBlob" onclick="setBrushMode('blob')">💥 Usuń plamę</button>
+<button type="button" onclick="undoBrush()">↩ Cofnij poprawkę</button>
+<label>Grubość <input type="range" id="brushSize" min="2" max="16" value="6"></label>
+<span id="brushInfo">Wybierz kadr miniaturką, potem popraw maskę palcem. Poprawiony kadr nie jest przeliczany przez AI.</span>
+</div>
 <div id="maskInfo" class="small">Podgląd maski: włącz kamerę albo dodaj kadr.</div>
 </section>
 
@@ -285,7 +294,7 @@ Wskazówki: matowe przedmioty skanują się najlepiej; błyszczące, przezroczys
 <script src="engine.js"></script>
 <script src="update-logic.js"></script>
 <script>
-const APP_VERSION="7.21.0";
+const APP_VERSION="7.22.0";
 var BUILD_WORKER_SRC=null;/*__WORKER_SRC__*/
 const MANIFEST_URL="https://orzeszekswin.github.io/skaner-3d/manifest.json";
 const TEST_MANIFEST_URL="https://orzeszekswin.github.io/skaner-3d/test/manifest.json";
@@ -307,6 +316,65 @@ var scaleWarnArmed=false,previewCache=null;
 var yaw=0.7,pitch=0.55;
 var aiSession=null,aiState="loading",aiMs=0,previewToken=0;
 var autoOn=false,autoSt=null;
+var brushMode=null,brushStroke=null,brushUndo=[],selectedFrame=-1;
+function setBrushMode(mode){
+  brushMode=mode;
+  $("brushInfo").textContent=mode===null?
+    "Podgląd / dotknięcie monety. Wybierz Domaluj albo Wymaż, by poprawić maskę.":
+    mode==="blob"?"Dotknij plamy tła (cień, stół) — zniknie cała.":
+    (mode?"Domaluj":"Wymaż")+" palcem po zielonej masce wybranego kadru.";
+}
+function brushTarget(){
+  var i=selectedFrame>=0&&selectedFrame<frames.length?
+    selectedFrame:frames.length-1;
+  return i>=0&&frameMasks[i]?{i:i,frame:frames[i],mask:frameMasks[i]}:null;
+}
+function maskPoint(e,mask){
+  var r=$("maskView").getBoundingClientRect();
+  return{x:(e.clientX-r.left)/r.width*mask.w,
+         y:(e.clientY-r.top)/r.height*mask.h};
+}
+function maskPointerDown(e){
+  if(brushMode===null){refTapHandler(e);return;}
+  var t=brushTarget();if(!t)return;
+  e.preventDefault();
+  $("maskView").setPointerCapture(e.pointerId);
+  brushUndo.push({i:t.i,data:new Uint8Array(t.mask.data)});
+  if(brushUndo.length>10)brushUndo.shift();
+  var p=maskPoint(e,t.mask);
+  if(brushMode==="blob"){
+    removeComponentAt(t.mask,p.x,p.y);
+    showMask(t.frame,t.mask);refresh(true);return;
+  }
+  brushStroke={i:t.i,last:p};
+  applyBrush(t.mask,[p],brushRadius(t.mask),brushMode);
+  showMask(t.frame,t.mask);
+}
+function brushRadius(mask){
+  return Math.max(2,parseFloat($("brushSize").value)/100*mask.w/2);
+}
+function maskPointerMove(e){
+  if(!brushStroke)return;
+  var t=brushTarget();if(!t||t.i!==brushStroke.i)return;
+  e.preventDefault();
+  var pts=(e.getCoalescedEvents?e.getCoalescedEvents():[e])
+    .map(function(ev){return maskPoint(ev,t.mask);});
+  applyBrush(t.mask,[brushStroke.last].concat(pts),
+    brushRadius(t.mask),brushMode);
+  brushStroke.last=pts[pts.length-1];
+  showMask(t.frame,t.mask);
+}
+function maskPointerUp(){
+  if(!brushStroke)return;
+  brushStroke=null;refresh(true);
+}
+function undoBrush(){
+  var u=brushUndo.pop();if(!u||!frameMasks[u.i])return;
+  frameMasks[u.i].data.set(u.data);
+  maskStats(frameMasks[u.i]);
+  selectedFrame=u.i;
+  showMask(frames[u.i],frameMasks[u.i]);refresh(true);
+}
 function $(id){return document.getElementById(id);}
 function say(t){$("status").textContent=t;}
 function b64ToBytes(b64){
@@ -541,7 +609,11 @@ function updateMaskPreview(){
   var token=++previewToken;
   segmentFrame(frame).then(function(m){
     if(token!==previewToken)return;
-    if(frames.length)frameMasks[frames.length-1]=m;
+    if(frames.length){
+      var cur=frameMasks[frames.length-1];
+      if(cur&&cur.manual){showMask(frame,cur);return;}
+      frameMasks[frames.length-1]=m;
+    }
     showMask(frame,m);refresh();
   }).catch(function(e){
     if(token!==previewToken)return;
@@ -698,7 +770,19 @@ function initUI(){
     yaw+=(e.clientX-drag[0])*0.01;pitch+=(e.clientY-drag[1])*0.01;
     pitch=Math.max(-1.2,Math.min(1.4,pitch));drag=[e.clientX,e.clientY];drawPreview();});
   pv.addEventListener("pointerup",function(){drag=null;});
-  $("maskView").addEventListener("pointerdown",refTapHandler);
+  $("maskView").addEventListener("pointerdown",maskPointerDown);
+  $("maskView").addEventListener("pointermove",maskPointerMove);
+  $("maskView").addEventListener("pointerup",maskPointerUp);
+  $("maskView").addEventListener("pointercancel",maskPointerUp);
+  $("thumbs").addEventListener("click",function(e){
+    var i=[].indexOf.call($("thumbs").children,e.target);
+    if(i>=0&&frames[i]&&frameMasks[i]){
+      selectedFrame=i;showMask(frames[i],frameMasks[i]);
+      $("brushInfo").textContent="Kadr "+(i+1)+"/"+frames.length+
+        (frameMasks[i].manual?" (poprawiony ręcznie)":"")+
+        " — domaluj/wymaż palcem na zielonej masce.";
+    }
+  });
   drawPreview();drawOverlay();drawRing();initAI();refreshLibrary();refreshProjects();drawPlate();
 }
 
@@ -852,6 +936,7 @@ function serializeViews(views){
     return{img:{width:v.img.width,height:v.img.height,data:imgData},
       mask:{w:v.mask.w,h:v.mask.h,data:maskData,bbox:v.mask.bbox.slice(),
         count:v.mask.count,coverage:v.mask.coverage,
+        manual:!!v.mask.manual,
         warnings:v.mask.warnings||[],crop:v.mask.crop},
       index:v.index,sharp:v.sharp};
   });
@@ -1042,7 +1127,7 @@ function shapeResult(ms,idx,shape,dimsOverride,dimSourceOverride){
     return {model:model,dims:[W,D,H],keptIndices:idx,tips:["lalka/figurka: drobna siatka, części zachowane, obracaj powoli dookoła i z góry"],dimSource:dimSourceOverride||"suwmiarka"};
   }
   var hint=(typeof shapeHint==="function")?shapeHint(ms):null;
-  var sh=buildShape(ms,dimsOverride||currentDims().map(function(v){return v>0?v:0;}),
+  var sh=(typeof buildShape2==="function"?buildShape2:buildShape)(ms,dimsOverride||currentDims().map(function(v){return v>0?v:0;}),
     shape,topMask,{handleAngle:hint&&hint.handleFrac!==undefined?
       hint.handleFrac*Math.PI*2:0});
   var tr=surfaceTris(sh.model),fl=new Float32Array(tr.length*9);
