@@ -42,7 +42,11 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 #activationError{color:#ff7b72;font-weight:bold;min-height:24px}
 
 </style></head><body>
-<header><h1>✨ Skaner 3D MaD3D</h1><p>Skanuj telefonem → model → STL pod Bambu P2S · wersja <span id="verLab">7.9.0</span> · fotogrametria offline, bryła obrotowa (butelka/walec)</p></header>
+<header><h1>✨ Skaner 3D MaD3D</h1><p>Skanuj telefonem → model → STL pod Bambu P2S · wersja <span id="verLab">7.10.0</span> · fotogrametria offline, bryła obrotowa (butelka/walec)</p></header>
+<div id="wizHead" style="display:none;margin:12px;padding:16px;background:#24334d;border-radius:14px">
+<div id="wizStepLab" style="color:#9fb3cc;font-size:14px;font-weight:bold"></div>
+<div id="wizStepTitle" style="font-size:24px;font-weight:bold;margin:4px 0"></div>
+<div id="wizStepHint" style="font-size:17px;line-height:1.45"></div></div>
 <div id="homeScreen"><section><h2>Co chcesz zrobić?</h2>
 <div id="updateBanner" style="display:none;background:#7a4b00;border:2px solid #ffd23f;border-radius:12px;padding:14px;margin:10px 0;font-size:17px"></div>
 <p class="small">Wybierz jedną rzecz. Aplikacja poprowadzi Cię krok po kroku — nie musisz nic ustawiać.</p>
@@ -234,7 +238,7 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 Wskazówki: matowe przedmioty skanują się najlepiej; błyszczące, przezroczyste i bardzo ciemne są trudne. Skan daje kształt, wymiar daje suwmiarka — drobne zatrzaski i otwory popraw po skanie.</p>
 <p class="small"><b>Wersja 7.3 — jakość modelu po teście butelki:</b> bryła obrotowa (butelka, walec, słoik) budowana z profilu sylwetek — okrągły przekrój z góry zamiast kwadratowego rombu, wyraźna szyjka i korek, płaski dół na wysokości skanu; drobniejsza bryła i gładniejszy podgląd bez pikselowych schodków; kolor próbkowany tylko z wnętrza maski przedmiotu z odrzucaniem tła/cienia (zielona butelka jest zielona, nie szara).<br><b>Wersja 7.2 — naprawa rdzenia po teście pilota:</b> zgodność sylwetek nie pokazuje już 0% przy widocznym pokryciu (błąd projekcji w trybie sylwetkowym), płaski wydłużony przedmiot obracany na stole (pilot) buduje się od razu z rzutu z góry bez OpenCV/ORB, więc nie wpada w fallback dający płaski „spodek”; fallback sylwetkowy też używa rzutu z góry dla takich przedmiotów; nakładka i procent zgodności liczone tą samą projekcją i jedną skalą; podgląd drobniejszy, bez pikselowych krawędzi.<br><b>Wersja 7.1 — podobieństwo do obiektu:</b> gładka siatka modelu (surface nets) zamiast poszarpanej bryły wokselowej, podgląd z gładkim cieniowaniem i jaśniejszym kolorem ze zdjęć (koniec ciemnej bryły z widoczną siatką trójkątów), proporcje liczone z elewacją kamery (pilot leżący płasko wychodzi długi i płaski, nie jak bochenek), skala bez suwmiarki/monety jest oznaczona jako ZGADYWANA i aplikacja pyta o nią przed budowaniem zamiast wpisywać błędne wymiary jak pewne, nakładka sylwetki modelu na kadr z procentem zgodności.<br><b>Wersja 7.0 — budowanie w tle i wow:</b> model buduje się w tle (Worker) z paskiem postępu, etapami po polsku i przyciskiem Anuluj — aplikacja nie zamarza; słabe kadry (duplikaty, ucięte, maska na tle) odrzucane przed budowaniem, wskazówki brakujących ujęć, kolorowy podgląd modelu ze zdjęć obracany palcem, pomiar odległości dotknięciem 2 punktów, eksport 3MF pod Bambu Studio z modelem na środku płyty, tolerancja prototypu +0,4 mm dla części do auta, zapis projektu skanu do wznowienia. Gdy fotogrametria się nie powiedzie albo trwa za długo, aplikacja sama przechodzi na tryb sylwetkowy i mówi o tym wprost.<br><b>Wersja 6.0 — fotogrametria:</b> główny tryb łączy zdjęcia sam (OpenCV ORB offline + graf pozycji kamer + triangulacja + bryła z sylwetek AI), tryb obiektu na ścianie z domkniętym tyłem, auto-zapis dobrych kadrów z wskaźnikiem pokrycia i głosem, skala z monety PLN / kartki A4 / karty bankowej albo suwmiarki. Zdjęcia z galerii mogą być w dowolnej kolejności.<br><b>Wersja 5.0:</b> naprawione AI w aplikacji (model WASM ładowany z bezpiecznego adresu aplikacji zamiast Blob URL — koniec błędu „Invalid URL”), prosty tryb „Skanuj pudełko / element” (12 kadrów, łagodne progi, prowadzenie głosowe), auto-skan zapisuje kadry przedmiotu wypełniającego ramkę, komunikaty z procentem wypełnienia ramki.<br><b>Wersja 4.0:</b> 24 kadry co 15°, siatka 128, wyrównanie kadrów i iteracyjne dopracowanie bryły pod maski AI, pomiar odwzorowania sylwetek w %, asystent głosowy, ocena jakości i szacunek druku, ustawianie na płycie P2S, kolory pod AMS (STL per kolor + 3MF), narzędzia modelu, biblioteka skanów, tryb części do auta, pakiet ZIP.</p>
 <p class="small"><b>Licencja:</b> © 2026 Łukasz / MaD3D, wszelkie prawa zastrzeżone. Aplikacji nie wolno kopiować, rozpowszechniać, sprzedawać, wynajmować ani publicznie udostępniać bez pisemnej zgody właściciela. Klucz aktywacji jest przypisany do numeru instalacji kupującego, osobisty i nieprzenoszalny — nie wolno go udostępniać ani używać na innej instalacji. Klucz tygodniowy ważny jest tylko od poniedziałku do niedzieli danego tygodnia, co tydzień odnawiany. Komponenty zewnętrzne (OpenCV, ONNX Runtime, U2Netp) podlegają własnym licencjom.</p>
-<p class="small"><b>Wersja 7.8.0:</b> przycisk Cofnij na ekranie instrukcji, pasek Wstecz/Start/Dalej przyklejony na dole ekranu, ekran aktywacji z instrukcją krok po kroku i przewijaniem, widoczny baner aktualizacji na ekranie głównym.</p>
+<p class="small"><b>Wersja 7.10.0:</b> cała aplikacja krok po kroku — jeden ekran, jedna czynność: zdjęcia → rozmiar → model buduje się sam → zapis do druku. Opcje zaawansowane tylko pod kafelkiem Zaawansowane.<br><b>Wersja 7.9.0:</b> aktualizacje same po włączeniu, bez guzika.<br><b>Wersja 7.8.0:</b> przycisk Cofnij na ekranie instrukcji, pasek Wstecz/Start/Dalej przyklejony na dole ekranu, ekran aktywacji z instrukcją krok po kroku i przewijaniem, widoczny baner aktualizacji na ekranie głównym.</p>
 <p class="small"><b>Wersja 7.7.0:</b> klucz aktywacji przypisany do numeru instalacji kupującego, odnawiany co tydzień; klucz z innej instalacji nie działa. Wcześniejsze wspólne klucze unieważnione.</p>
 <p class="small"><b>Wersja 7.6.0:</b> klucz aktywacji i licencja MaD3D.</p>
 <button class="alt" onclick="selfTest()">🔧 Autotest silnika</button>
@@ -245,7 +249,7 @@ Wskazówki: matowe przedmioty skanują się najlepiej; błyszczące, przezroczys
 <script src="engine.js"></script>
 <script src="update-logic.js"></script>
 <script>
-const APP_VERSION="7.9.0";
+const APP_VERSION="7.10.0";
 const MANIFEST_URL="https://orzeszekswin.github.io/skaner-3d/manifest.json";
 window.__skanerAlive=true;
 /* Paczka aktualizacyjna dziala w iframe shella: mostek Androida jest
@@ -1810,38 +1814,119 @@ function wizOnly(idxs){
  document.getElementById("wizardBar").style.display=(wizStep==="home"||wizStep==="guide")?"none":"flex";
  window.scrollTo(0,0);
 }
-function wizHome(){wizStep="home";wizOnly([]);}
+function wizHome(){wizStep="home";wizRestore();document.getElementById("wizHead").style.display="none";wizOnly([]);}
 function wizStart(m){
- wizMode=m;wizStep="guide";
+ wizMode=m;wizStep="guide";wizRestore();document.getElementById("wizHead").style.display="none";
  var g=WIZ_GUIDES[m]||WIZ_GUIDES.orbit;
  document.getElementById("guideTitle").textContent=g[0];
  document.getElementById("guideSteps").innerHTML=g[1].map(function(s,i){
   return '<div class="step"><b class="n">'+(i+1)+'</b><div>'+s+'</div></div>';}).join("");
  wizOnly([]);
 }
+var wizHidden=[],wizBuildTimer=null,wizDimsSnap="",wizSizeWarned=false;
+function wizHideEl(el){if(el&&el.style.display!=="none"){wizHidden.push(el);el.style.display="none";}}
+function wizHide(sel){document.querySelectorAll(sel).forEach(wizHideEl);}
+function wizRestore(){wizHidden.forEach(function(el){el.style.display="";});wizHidden=[];
+ if(wizBuildTimer){clearInterval(wizBuildTimer);wizBuildTimer=null;}}
+function wizHead(n,title,hint){
+ var h=document.getElementById("wizHead");h.style.display="block";
+ document.getElementById("wizStepLab").textContent="KROK "+n+" Z 5";
+ document.getElementById("wizStepTitle").textContent=title;
+ var hintEl=document.getElementById("wizStepHint");
+ hintEl.innerHTML=hint;hintEl.style.color="";}
+function wizWarn(text){var e=document.getElementById("wizStepHint");
+ e.innerHTML="⚠️ <b>"+text+"</b>";e.style.color="#ffd23f";window.scrollTo(0,0);}
+function wizApply(){
+ wizRestore();
+ var secs=wizSections();
+ if(wizStep==="capture"&&(wizMode==="photo"||wizMode==="film")){
+  wizHead(2,wizMode==="photo"?"Dodaj zdjęcia":"Dodaj film",
+   wizMode==="photo"?"Wybierz <b>kilkanaście zdjęć</b> przedmiotu z różnych stron. Potem naciśnij <b>Dalej</b> na dole."
+                    :"Wybierz film z powolnym obejściem przedmiotu. Aplikacja sama wytnie kadry. Potem <b>Dalej</b>.");
+  wizOnly([3]);
+  var hideInput=document.getElementById(wizMode==="photo"?"vidFile":"imgFiles");
+  wizHideEl(hideInput);
+  if(hideInput&&hideInput.previousElementSibling)wizHideEl(hideInput.previousElementSibling);
+ }else if(wizStep==="capture"){
+  wizHead(2,"Zrób zdjęcia przedmiotu",
+   "Przedmiot w <b>żółtej ramce</b>. Naciśnij zielony przycisk <b>auto-zapis</b> i powoli obchodź przedmiot dookoła. Zdjęcia robią się same. Jak pasek dojdzie do końca — <b>Dalej</b>.");
+  wizOnly([2]);
+  wizHide('#autoBtn,#autoBtn24,#maskView,#maskInfo');
+  var ai=document.getElementById("useAI");if(ai)wizHideEl(ai.closest("label"));
+  secs[2].querySelectorAll("p.small").forEach(wizHideEl);
+  var ring=document.getElementById("ring");if(ring)wizHideEl(ring.parentElement);
+ }else if(wizStep==="size"){
+  wizHead(3,"Jak duży jest przedmiot?",
+   "Masz suwmiarkę? Wpisz wymiary w mm. <b>Nie wiesz — zostaw zera</b>, rozmiar wyjdzie z monety 5 zł. Potem <b>Dalej</b>.");
+  wizOnly([4]);
+  wizHide('#thr,#buildPhotoBtn,#buildSilBtn,#buildBox,#frameQualityInfo,#preview,#overlayView,#overlayInfo,#measureBtn,#measureInfo,#status');
+  wizHide('button[onclick="applyCarTolerance()"]');
+  var thr=document.getElementById("thrVal");if(thr)wizHideEl(thr.closest("label"));
+  var inv=document.getElementById("invert");if(inv)wizHideEl(inv.closest("label"));
+  secs[4].querySelectorAll("p.small").forEach(wizHideEl);
+ }else if(wizStep==="build"){
+  wizHead(4,"Buduję model 🧊",
+   "Nic nie musisz robić — poczekaj, aż pasek dojdzie do końca. Aplikacja sama przejdzie dalej.");
+  wizOnly([4]);
+  wizHide('#dimW,#dimD,#dimH,#thr,#buildSilBtn,#frameQualityInfo,#overlayView,#overlayInfo,#measureBtn,#measureInfo');
+  wizHide('button[onclick="applyCarTolerance()"]');
+  var thr2=document.getElementById("thrVal");if(thr2)wizHideEl(thr2.closest("label"));
+  var inv2=document.getElementById("invert");if(inv2)wizHideEl(inv2.closest("label"));
+  secs[4].querySelectorAll("label,p.small").forEach(wizHideEl);
+  var snap=[document.getElementById("dimW").value,document.getElementById("dimD").value,
+            document.getElementById("dimH").value,frames.length].join("/");
+  if(!tris||snap!==wizDimsSnap){wizDimsSnap=snap;setTimeout(function(){try{buildPhoto();}catch(e){}},300);}
+  wizBuildTimer=setInterval(function(){
+   if(wizStep!=="build"){clearInterval(wizBuildTimer);wizBuildTimer=null;return;}
+   var box=document.getElementById("buildBox");
+   if(tris&&box&&box.style.display==="none"){clearInterval(wizBuildTimer);wizBuildTimer=null;wizNext();}
+  },800);
+ }else if(wizStep==="result"){
+  wizHead(5,"Gotowe! 🎉 Zapisz do druku",
+   "Obróć model palcem i sprawdź, czy wygląda dobrze. Potem naciśnij <b>zielony przycisk 3MF</b> — plik otworzysz w Bambu Studio i drukujesz.");
+  wizOnly([4,5,7,8]);
+  wizHide('#dimW,#dimD,#dimH,#thr,#buildPhotoBtn,#buildSilBtn,#buildBox,#frameQualityInfo,#overlayView,#overlayInfo,#measureBtn,#measureInfo,#status,#plateView,#projectList,#library');
+  wizHide('button[onclick="applyCarTolerance()"],button[onclick="exportOBJ()"],button[onclick="exportZIP()"],button[onclick="saveProject()"]');
+  var thr3=document.getElementById("thrVal");if(thr3)wizHideEl(thr3.closest("label"));
+  var inv3=document.getElementById("invert");if(inv3)wizHideEl(inv3.closest("label"));
+  [4,5,7].forEach(function(i){secs[i].querySelectorAll("label,p.small,button").forEach(function(el){
+   if(el.getAttribute("onclick")!=="saveToLibrary()")wizHideEl(el);});});
+  secs[5].querySelectorAll("input,select").forEach(wizHideEl);
+ }
+ document.getElementById("wizNext").textContent=wizStep==="result"?"🏠 Gotowe":"Dalej ➡️";
+}
 function wizGo(){
  wizStep="capture";
  try{goMode(wizMode);}catch(e){}
- /* sekcje: 0 aktualizacje,1 start/skala,2 kamera,3 film/zdjecia,4 wymiary,
-    5 jakosc,6 kolory,7 biblioteka,8 zapis,9 instrukcja */
- if(wizMode==="photo"||wizMode==="film")wizOnly([3]);
- else wizOnly([1,2]);
+ wizApply();
+ if(wizMode!=="photo"&&wizMode!=="film"&&!stream){try{startCam();}catch(e){}}
 }
 function wizNext(){
- if(wizStep==="capture"){wizStep="build";wizOnly([4]);}
- else if(wizStep==="build"){wizStep="result";wizOnly([5,6,7,8]);}
- else wizHome();
- document.getElementById("wizNext").textContent=wizStep==="result"?"🏠 Gotowe":"Dalej ➡️";
+ if(wizStep==="capture"){
+  if(frames.length<4){wizWarn("Za mało zdjęć ("+frames.length+"). Zrób co najmniej kilkanaście dookoła przedmiotu, potem Dalej.");return;}
+  wizStep="size";wizSizeWarned=false;wizApply();
+ }else if(wizStep==="size"){
+  var d=[dimW.value,dimD.value,dimH.value].map(Number);
+  if(!(d[0]>0||d[1]>0||d[2]>0)&&!wizSizeWarned){wizSizeWarned=true;
+   wizWarn("Nie wpisałeś wymiaru. Model wyjdzie w zgadywanym rozmiarze (ok. 60 mm). Wpisz chociaż długość przedmiotu w pierwszym polu — albo naciśnij Dalej jeszcze raz, jeśli rozmiar nie ma znaczenia.");
+   return;}
+  if(!(d[0]>0||d[1]>0||d[2]>0))scaleWarnArmed=true;
+  wizStep="build";wizApply();}
+ else if(wizStep==="build"){
+  if(!tris){wizWarn("Model jeszcze się buduje — poczekaj chwilę.");return;}
+  wizStep="result";wizApply();
+ }else wizHome();
 }
 function wizBack(){
- if(wizStep==="result"){wizStep="build";wizOnly([4]);}
- else if(wizStep==="build"){wizGo();}
+ if(wizStep==="result"){wizStep="build";wizApply();}
+ else if(wizStep==="build"){wizStep="size";wizApply();}
+ else if(wizStep==="size"){wizStep="capture";wizApply();}
  else if(wizStep==="capture"){wizStart(wizMode);}
  else wizHome();
- document.getElementById("wizNext").textContent="Dalej ➡️";
 }
 function wizShow(what){
- wizStep=what;
+ wizStep=what;wizRestore();
+ document.getElementById("wizHead").style.display="none";
  if(what==="library")wizOnly([7]);
  else if(what==="help")wizOnly([0,9]);
  else wizOnly([0,1,2,3,4,5,6,7,8,9]);
