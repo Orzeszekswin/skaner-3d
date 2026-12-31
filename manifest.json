@@ -1,7 +1,7 @@
 {
-  "version": "7.23.0",
-  "url": "https://orzeszekswin.github.io/skaner-3d/skaner-v7.23.0.html",
-  "sha256": "4596ead3e6496d815d118eeec1720df438f39aa56dcb4edd9c66be652321016d",
-  "size": 570715,
-  "notes": "Skaner 3D MaD3D 7.23.0: osobne elementy (spust, rece/nogi lalki) nie zlewane w calosc, cięcie do druku z czopem/gniazdem."
+  "version": "7.29.0",
+  "url": "https://orzeszekswin.github.io/skaner-3d/skaner-v7.29.0.html",
+  "sha256": "a53689a5478fcabec561285c06d5bb5b2cd6908004715180313ad7d65665b058",
+  "size": 758016,
+  "notes": "Skaner 3D MaD3D 7.29.0: jeden przycisk SKANUJ z prowadzeniem aparatu na zywo, rozumienie ksztaltu, odwzorowanie szczegolow (kadry 960 px), podglad jak STL i kolory AMS."
 }
