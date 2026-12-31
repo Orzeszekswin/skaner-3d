@@ -172,12 +172,18 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 <input type="range" id="thr" min="15" max="160" value="60" oninput="thrVal.textContent=this.value;updateMaskPreview()">
 <label><input type="checkbox" id="invert" onchange="updateMaskPreview()"> Odwróć (przedmiot jaśniejszy od tła / odwrotnie)</label>
 <label>Kształt przedmiotu:</label>
-<select id="shapeSel"><option value="">dowolny (fotogrametria)</option><option value="round">okrągły (słoik, butelka, przyprawnik)</option><option value="box">pudełkowy (prostokątny)</option><option value="top">wg zdjęcia z góry (owal, sześciokąt…)</option></select>
+<select id="shapeSel"><option value="">dowolny (fotogrametria)</option><option value="round">okrągły (słoik, butelka, przyprawnik)</option><option value="mug">kubek / filiżanka z uszkiem</option><option value="bottle">płaska butelka / owalna (szeroka, wąska z boku)</option><option value="box">pudełkowy (prostokątny)</option><option value="top">wg zdjęcia z góry (owal, sześciokąt…)</option></select>
 <label>Zdjęcie z góry (tylko dla ostatniej opcji):</label>
 <input type="file" id="topFile" accept="image/*" onchange="loadTop(this)">
 <p class="small" id="topInfo"></p>
 <button class="big" id="buildPhotoBtn" onclick="buildPhoto()">🧊 Zbuduj model — fotogrametria (łączy zdjęcia sama)</button>
 <button id="buildSilBtn" onclick="build()">Zbuduj model — tryb sylwetkowy (zapasowy)</button>
+<div id="novaAiBox" style="display:none;border:2px solid #7c5cff;border-radius:14px;padding:14px;margin:10px 0">
+<div style="font-size:19px;font-weight:bold">✨ AI Novy — tylko dla Łukasza</div>
+<p class="small">Jeden klik — zdjęcia wysyłają się same do Novy w tle, bez poczty i bez zmiany ekranu. Gotowy plik do druku (3MF/STL) wróci sam do aplikacji i zapisze się w Pobrane/Skaner3D. Opcja widoczna tylko przy kluczu właściciela.</p>
+<button class="big" id="novaSendBtn" onclick="sendToNova()">✨ Wyślij zdjęcia do Novy</button>
+<p class="small" id="novaSendStatus" style="min-height:1.2em;margin:6px 0 0"></p>
+</div>
 <div id="buildBox" style="display:none;margin:8px 0">
 <div style="background:#39465e;border-radius:8px;height:20px">
 <div id="buildBar" style="background:#18a058;height:20px;border-radius:8px;width:0%"></div></div>
@@ -249,7 +255,7 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 Wskazówki: matowe przedmioty skanują się najlepiej; błyszczące, przezroczyste i bardzo ciemne są trudne. Skan daje kształt, wymiar daje suwmiarka — drobne zatrzaski i otwory popraw po skanie.</p>
 <p class="small"><b>Wersja 7.3 — jakość modelu po teście butelki:</b> bryła obrotowa (butelka, walec, słoik) budowana z profilu sylwetek — okrągły przekrój z góry zamiast kwadratowego rombu, wyraźna szyjka i korek, płaski dół na wysokości skanu; drobniejsza bryła i gładniejszy podgląd bez pikselowych schodków; kolor próbkowany tylko z wnętrza maski przedmiotu z odrzucaniem tła/cienia (zielona butelka jest zielona, nie szara).<br><b>Wersja 7.2 — naprawa rdzenia po teście pilota:</b> zgodność sylwetek nie pokazuje już 0% przy widocznym pokryciu (błąd projekcji w trybie sylwetkowym), płaski wydłużony przedmiot obracany na stole (pilot) buduje się od razu z rzutu z góry bez OpenCV/ORB, więc nie wpada w fallback dający płaski „spodek”; fallback sylwetkowy też używa rzutu z góry dla takich przedmiotów; nakładka i procent zgodności liczone tą samą projekcją i jedną skalą; podgląd drobniejszy, bez pikselowych krawędzi.<br><b>Wersja 7.1 — podobieństwo do obiektu:</b> gładka siatka modelu (surface nets) zamiast poszarpanej bryły wokselowej, podgląd z gładkim cieniowaniem i jaśniejszym kolorem ze zdjęć (koniec ciemnej bryły z widoczną siatką trójkątów), proporcje liczone z elewacją kamery (pilot leżący płasko wychodzi długi i płaski, nie jak bochenek), skala bez suwmiarki/monety jest oznaczona jako ZGADYWANA i aplikacja pyta o nią przed budowaniem zamiast wpisywać błędne wymiary jak pewne, nakładka sylwetki modelu na kadr z procentem zgodności.<br><b>Wersja 7.0 — budowanie w tle i wow:</b> model buduje się w tle (Worker) z paskiem postępu, etapami po polsku i przyciskiem Anuluj — aplikacja nie zamarza; słabe kadry (duplikaty, ucięte, maska na tle) odrzucane przed budowaniem, wskazówki brakujących ujęć, kolorowy podgląd modelu ze zdjęć obracany palcem, pomiar odległości dotknięciem 2 punktów, eksport 3MF pod Bambu Studio z modelem na środku płyty, tolerancja prototypu +0,4 mm dla części do auta, zapis projektu skanu do wznowienia. Gdy fotogrametria się nie powiedzie albo trwa za długo, aplikacja sama przechodzi na tryb sylwetkowy i mówi o tym wprost.<br><b>Wersja 6.0 — fotogrametria:</b> główny tryb łączy zdjęcia sam (OpenCV ORB offline + graf pozycji kamer + triangulacja + bryła z sylwetek AI), tryb obiektu na ścianie z domkniętym tyłem, auto-zapis dobrych kadrów z wskaźnikiem pokrycia i głosem, skala z monety PLN / kartki A4 / karty bankowej albo suwmiarki. Zdjęcia z galerii mogą być w dowolnej kolejności.<br><b>Wersja 5.0:</b> naprawione AI w aplikacji (model WASM ładowany z bezpiecznego adresu aplikacji zamiast Blob URL — koniec błędu „Invalid URL”), prosty tryb „Skanuj pudełko / element” (12 kadrów, łagodne progi, prowadzenie głosowe), auto-skan zapisuje kadry przedmiotu wypełniającego ramkę, komunikaty z procentem wypełnienia ramki.<br><b>Wersja 4.0:</b> 24 kadry co 15°, siatka 128, wyrównanie kadrów i iteracyjne dopracowanie bryły pod maski AI, pomiar odwzorowania sylwetek w %, asystent głosowy, ocena jakości i szacunek druku, ustawianie na płycie P2S, kolory pod AMS (STL per kolor + 3MF), narzędzia modelu, biblioteka skanów, tryb części do auta, pakiet ZIP.</p>
 <p class="small"><b>Licencja:</b> © 2026 Łukasz / MaD3D, wszelkie prawa zastrzeżone. Aplikacji nie wolno kopiować, rozpowszechniać, sprzedawać, wynajmować ani publicznie udostępniać bez pisemnej zgody właściciela. Klucz aktywacji jest przypisany do numeru instalacji kupującego, osobisty i nieprzenoszalny — nie wolno go udostępniać ani używać na innej instalacji. Klucz tygodniowy ważny jest tylko od poniedziałku do niedzieli danego tygodnia, co tydzień odnawiany. Komponenty zewnętrzne (OpenCV, ONNX Runtime, U2Netp) podlegają własnym licencjom.</p>
-<p class="small"><b>Wersja 7.12.0 — detale (figurki, zębatki, elementy):</b> drobniejsza siatka bryły (komórka ok. 0,5 mm), naprawiona projekcja sylwetek (bryła nie puchnie, uszy/ręce nie znikają), mniejsze składowe nie są kasowane, maski nie zalewają otworów, ostrzejsza siatka bez rozmywania zębów. Nowy tryb ⚙️ Zębatka / płaski element: zdjęcie z góry, potem druga strona — program łączy obie w jeden model z zębami i otworem środkowym.<br><b>Wersja 7.10.0:</b> cała aplikacja krok po kroku — jeden ekran, jedna czynność: zdjęcia → rozmiar → model buduje się sam → zapis do druku. Opcje zaawansowane tylko pod kafelkiem Zaawansowane.<br><b>Wersja 7.9.0:</b> aktualizacje same po włączeniu, bez guzika.<br><b>Wersja 7.8.0:</b> przycisk Cofnij na ekranie instrukcji, pasek Wstecz/Start/Dalej przyklejony na dole ekranu, ekran aktywacji z instrukcją krok po kroku i przewijaniem, widoczny baner aktualizacji na ekranie głównym.</p>
+<p class="small"><b>Wersja 7.17.2 (testowa, tylko właściciel):</b> zdjęcia do Novy kompresowane (max 720 px, JPEG ok. 0,62, cel ok. 70 KB/zdjęcie) — mało internetu mobilnego, rozmiar paczki w statusie.<br><b>Wersja 7.17.1 (testowa, tylko właściciel):</b> wysyłka AI Novy dyskretnie w tle — koniec czarnego ekranu po mailto, poczta się nie otwiera, mały status w ramce AI.<br><b>Wersja 7.17.0 (testowa, tylko właściciel):</b> kształt kubek/filiżanka z uszkiem (pusty środek, uszko), automatyczny ratunek gdy fotogrametria zrobi placek z kubka/słoika, opcja AI Novy tylko przy kluczu właściciela.<br><b>Wersja 7.12.0 — detale (figurki, zębatki, elementy):</b> drobniejsza siatka bryły (komórka ok. 0,5 mm), naprawiona projekcja sylwetek (bryła nie puchnie, uszy/ręce nie znikają), mniejsze składowe nie są kasowane, maski nie zalewają otworów, ostrzejsza siatka bez rozmywania zębów. Nowy tryb ⚙️ Zębatka / płaski element: zdjęcie z góry, potem druga strona — program łączy obie w jeden model z zębami i otworem środkowym.<br><b>Wersja 7.10.0:</b> cała aplikacja krok po kroku — jeden ekran, jedna czynność: zdjęcia → rozmiar → model buduje się sam → zapis do druku. Opcje zaawansowane tylko pod kafelkiem Zaawansowane.<br><b>Wersja 7.9.0:</b> aktualizacje same po włączeniu, bez guzika.<br><b>Wersja 7.8.0:</b> przycisk Cofnij na ekranie instrukcji, pasek Wstecz/Start/Dalej przyklejony na dole ekranu, ekran aktywacji z instrukcją krok po kroku i przewijaniem, widoczny baner aktualizacji na ekranie głównym.</p>
 <p class="small"><b>Wersja 7.7.0:</b> klucz aktywacji przypisany do numeru instalacji kupującego, odnawiany co tydzień; klucz z innej instalacji nie działa. Wcześniejsze wspólne klucze unieważnione.</p>
 <p class="small"><b>Wersja 7.6.0:</b> klucz aktywacji i licencja MaD3D.</p>
 <button class="alt" onclick="selfTest()">🔧 Autotest silnika</button>
@@ -260,9 +266,10 @@ Wskazówki: matowe przedmioty skanują się najlepiej; błyszczące, przezroczys
 <script src="engine.js"></script>
 <script src="update-logic.js"></script>
 <script>
-const APP_VERSION="7.16.0";
+const APP_VERSION="7.18.0";
 var BUILD_WORKER_SRC=null;/*__WORKER_SRC__*/
 const MANIFEST_URL="https://orzeszekswin.github.io/skaner-3d/manifest.json";
+const TEST_MANIFEST_URL="https://orzeszekswin.github.io/skaner-3d/test/manifest.json";
 window.__skanerAlive=true;
 /* Paczka aktualizacyjna dziala w iframe shella: mostek Androida jest
    wstrzykniety tylko do glownej ramki, bierzemy go od rodzica (ten sam
@@ -666,13 +673,19 @@ function runInWorker(type,payload,transfer,onProgress){
       worker=buildWorker;
     }catch(e){reject(new Error("worker-unavailable: "+e.message));return;}
     var id=++buildSeq;
-    var lastProgress=Date.now(),started=Date.now(),done=false;
+    var lastProgress=Date.now(),started=Date.now(),done=false,lastLabel="";
     var watchdog=setInterval(function(){
       if(done)return;
       var stall=Date.now()-lastProgress,total=Date.now()-started;
-      // sylwetka liczy dlugie etapy synchronicznie bez postepu
-      var stallMax=type==="silhouette"?120000:150000;
-      if(stall>stallMax||total>300000){
+      /* v7.18: importScripts OpenCV blokuje workera synchronicznie —
+         brak postepu na etapie OpenCV >25 s = ubij workera i fallback
+         sylwetkowy/ksztalt, zamiast wisiec minutami (butelka 145x48x320).
+         Heartbeat z licznikiem sekund, zeby bylo widac, ze zyje. */
+      if(stall>4000&&lastLabel)
+        onProgress("heartbeat",undefined,lastLabel+" ("+Math.round(total/1000)+" s)");
+      var stallMax=type==="silhouette"?90000:
+        (/OpenCV/.test(lastLabel)?25000:45000);
+      if(stall>stallMax||total>180000){
         finish(new Error("timeout: budowanie trwa za długo ("+
           Math.round(total/1000)+" s)"));
         try{worker.terminate();}catch(e){}
@@ -691,7 +704,7 @@ function runInWorker(type,payload,transfer,onProgress){
       var m=e.data||{};
       if(m.id!==id)return;
       if(m.type==="progress"){
-        lastProgress=Date.now();
+        lastProgress=Date.now();lastLabel=m.label||lastLabel;
         if(m.dims)lastPhotoDims=m.dims;
         onProgress(m.phase,m.frac,m.label,m);
       }else if(m.type==="result")finish(null,m);
@@ -815,20 +828,202 @@ function loadTop(inp){
   };
   img.src=URL.createObjectURL(f);
 }
-function shapeResult(ms,idx,shape){
-  var sh=buildShape(ms,currentDims().map(function(v){return v>0?v:0;}),shape,topMask);
+function shapeResult(ms,idx,shape,dimsOverride,dimSourceOverride){
+  var hint=(typeof shapeHint==="function")?shapeHint(ms):null;
+  var sh=buildShape(ms,dimsOverride||currentDims().map(function(v){return v>0?v:0;}),
+    shape,topMask,{handleAngle:hint&&hint.handleFrac!==undefined?
+      hint.handleFrac*Math.PI*2:0});
   var tr=surfaceTris(sh.model),fl=new Float32Array(tr.length*9);
   tr.forEach(function(t,i){fl.set(t[0].concat(t[1],t[2]),i*9);});
   /* okragly wyglada tak samo z kazdej strony: zgodnosc liczymy na jednym
      kadrze z przodu, bo rzut pod katem 45 stopni zanizal wynik do ~85%
      przy dobrym modelu (normalizacja szerokosci jak dla pudelka) */
-  var fid=shape==="round"?reprojectionIoU(sh.model,ms.slice(0,1))
-                         :reprojectionIoU(sh.model,ms);
+  var fid=reprojectionIoU(sh.model,ms);
   return{trisFlat:fl,model:sh.model,dims:sh.dims,fidelity:fid,
-    dimSource:sh.guessed?"zgadnięta skala — wpisz wymiary":"suwmiarka",scaleGuessed:sh.guessed,
-    keptIndices:idx,tips:["kształt wybrany ręcznie: zdjęcia rób z boku, na równej wysokości"]};
+    dimSource:dimSourceOverride||(sh.guessed?"zgadnięta skala — wpisz wymiary":"suwmiarka"),
+    scaleGuessed:sh.guessed&&!dimSourceOverride,
+    keptIndices:idx,tips:[shape==="mug"?
+      "kubek: korpus z profilu zdjęć, pusty środek i uszko dodane przez aplikację; szerokość wpisz jako średnicę korpusu bez uszka":
+      shape==="bottle"?"płaska butelka: przekrój owalny z profilu zdjęć, szerokość/głębokość/wysokość z suwmiarki":
+      "kształt wybrany ręcznie: zdjęcia rób z boku, na równej wysokości"]};
+}
+function frameToDataURLCompressed(frame){
+  /* v7.17.2: malo internetu — max 720 px dluzszy bok, JPEG 0.62,
+     a jak kadr dalej ciezki (>90 KB), drugi przebieg 560 px / 0.5.
+     Cel: ok. 50-80 KB na zdjecie, 24 zdjecia ok. 1,5 MB cala paczka. */
+  function encode(maxDim,quality){
+    var sc=Math.min(1,maxDim/Math.max(frame.width,frame.height));
+    var w=Math.max(8,Math.round(frame.width*sc));
+    var h=Math.max(8,Math.round(frame.height*sc));
+    var src=document.createElement("canvas");
+    src.width=frame.width;src.height=frame.height;
+    src.getContext("2d").putImageData(frame,0,0);
+    var c=document.createElement("canvas");c.width=w;c.height=h;
+    var g=c.getContext("2d");g.imageSmoothingEnabled=true;
+    g.imageSmoothingQuality="high";
+    g.drawImage(src,0,0,w,h);
+    return c.toDataURL("image/jpeg",quality);
+  }
+  var url=encode(720,0.62);
+  if(url.length>122880)url=encode(560,0.5);
+  return url;
+}
+
+/* v7.18 relay Novy: zdjecia same ida do Novy, wynik sam wraca.
+   Skrzynka zadan jest zaszyfrowana kluczem wlasciciela w paczce —
+   bez klucza OWNER nie da sie jej odczytac ani wysylac. Wynik Nova
+   publikuje pod losowym jobId, aplikacja sama go pobiera i zapisuje. */
+var NOVA_RELAY_CIPHER="a6ad00478ab244aec9fabd39a1bec8eb1fd94a5a1718c6f39580597c498141b6f7fc554e";
+var NOVA_RESULT_BASE="https://orzeszekswin.github.io/skaner-3d/test/results/";
+function novaRelayToken(){
+  try{
+    var stored=JSON.parse(localStorage.getItem("skaner-activation-v2")||"null");
+    if(!stored||!stored.code)return null;
+    var norm=String(stored.code).toUpperCase().replace(/[^A-Z0-9]/g,"");
+    var hex=skanerSha256(norm+"|NOVA-RELAY-v1"),out="";
+    for(var i=0;i<NOVA_RELAY_CIPHER.length;i+=2){
+      var kb=parseInt(hex.substr((i/2%32)*2,2),16);
+      out+=String.fromCharCode(parseInt(NOVA_RELAY_CIPHER.substr(i,2),16)^kb);
+    }
+    return /^[0-9a-f-]{36}$/.test(out)?out:null;
+  }catch(e){return null;}
+}
+function novaPendingJobs(){
+  try{return JSON.parse(localStorage.getItem("skanerNovaPending")||"[]");}
+  catch(e){return[];}
+}
+function novaSavePending(jobs){
+  try{localStorage.setItem("skanerNovaPending",JSON.stringify(jobs.slice(-10)));}catch(e){}
+}
+function novaCheckResults(){
+  if(!window.__skanerOwner)return;
+  var jobs=novaPendingJobs();if(!jobs.length)return;
+  jobs.slice().forEach(function(job){
+    fetch(NOVA_RESULT_BASE+job.id+".json?ts="+Date.now(),{cache:"no-store"})
+    .then(function(r){if(!r.ok)throw new Error("brak");return r.json();})
+    .then(function(res){
+      if(!res||!res.file)throw new Error("brak pliku");
+      return fetch(res.file,{cache:"no-store"}).then(function(r){
+        if(!r.ok)throw new Error("pobranie wyniku");
+        return r.arrayBuffer();
+      }).then(function(buf){
+        var bytes=new Uint8Array(buf),name=res.name||("skan-od-novy-"+job.id+".zip");
+        if(window.Android&&(Android.saveFileQuiet||Android.saveFile)){
+          var where=Android.saveFileQuiet?
+            Android.saveFileQuiet(name,toB64(bytes),"application/zip"):
+            Android.saveFile(name,toB64(bytes),"application/zip");
+          if(where&&where.indexOf("BŁĄD")===0)throw new Error(where);
+        }else{
+          var a=document.createElement("a");
+          a.href=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));
+          a.download=name;a.click();
+          setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
+        }
+        novaSavePending(novaPendingJobs().filter(function(j){return j.id!==job.id;}));
+        novaStatus("✨ Gotowy plik od Novy zapisany ✔ Pobrane/Skaner3D/"+name+
+          " — otwórz w Bambu Studio i drukuj.");
+        try{say("Gotowy plik od Novy zapisany: "+name);}catch(e){}
+      });
+    }).catch(function(){/* jeszcze nie ma wyniku — sprawdzimy pozniej */});
+  });
+}
+setInterval(novaCheckResults,60000);
+function novaStatus(t){var el=$("novaSendStatus");if(el)el.textContent=t;}
+function sendToNova(){
+  /* v7.17.1: dyskretnie w tle. NIGDY mailto/share/nawigacja — WebView
+     nie obsluguje mailto i dawal czarny ekran (ERR_UNKNOWN_URL_SCHEME).
+     Paczka pakuje sie asynchronicznie, zapisuje cicho, ekran sie nie
+     zmienia; jedyny slad to maly status w ramce AI Novy. */
+  if(!window.__skanerOwner){
+    novaStatus("⚠ Opcja AI Novy jest tylko dla Łukasza (klucz właściciela).");
+    return;
+  }
+  if(frames.length<4){
+    novaStatus("⚠ Najpierw zrób co najmniej 4 zdjęcia przedmiotu (najlepiej 12–24 dookoła).");
+    return;
+  }
+  var btn=$("novaSendBtn"); if(btn)btn.disabled=true;
+  novaStatus("✨ Pakuję w tle… możesz skanować dalej.");
+  var dims=currentDims().map(function(v){return v>0?v:0;});
+  var shape=$("shapeSel").value||"dowolny";
+  var nFrames=frames.length, snapshot=frames.slice();
+  /* setTimeout: pakowanie poza biezacym kliknieciem, UI nie zamarza
+     i uzytkownik nie widzi zadnego przejscia ekranu. */
+  setTimeout(function(){
+    try{
+      var enc=new TextEncoder();
+      var note="Skan do Novy — zbuduj model 3D gotowy do druku (Bambu Lab P2S, dysza 0.4).\n"+
+        "Odeślij gotowy plik 3MF i STL do Łukasza.\n\n"+
+        "Zdjęć: "+nFrames+" (dookoła przedmiotu)\n"+
+        "Wymiary suwmiarką [mm] szerokość/głębokość/wysokość: "+
+        dims.join(" / ")+" (0 = nie podano, skala z monety 5 zł na zdjęciach)\n"+
+        "Kształt wybrany w aplikacji: "+shape+"\n"+
+        "Data: "+new Date().toLocaleString("pl-PL")+"\n"+
+        "Zdjęcia skompresowane: max 720 px, JPEG ok. 0,62 (mało internetu).\n"+
+        "Aplikacja: Skaner 3D MaD3D "+APP_VERSION+" (wersja testowa właściciela)\n";
+      var files=[{name:"opis-dla-novy.txt",data:enc.encode(note)}];
+      snapshot.forEach(function(f,i){
+        var url=frameToDataURLCompressed(f);
+        files.push({name:"zdjecie-"+String(i+1).padStart(2,"0")+".jpg",
+          data:b64ToBytes(url.split(",")[1])});
+      });
+      var zip=zipStore(files);
+      var stamp=new Date().toISOString().slice(0,19).replace(/[:T]/g,"-");
+      var zipName="skan-do-novy-"+stamp+".zip";
+      /* kopia lokalna jako zapas, cicho */
+      try{
+        if(window.Android&&(Android.saveFileQuiet||Android.saveFile)){
+          if(Android.saveFileQuiet)Android.saveFileQuiet(zipName,toB64(zip),"application/zip");
+        }
+      }catch(e){}
+      var token=novaRelayToken();
+      if(!token)throw new Error("brak klucza właściciela do relay Novy");
+      var jobId="job-"+Date.now().toString(36)+"-"+
+        Math.random().toString(36).slice(2,10);
+      novaStatus("✨ Wysyłam do Novy w tle… ("+nFrames+" zdjęć, "+
+        (zip.length/1048576).toFixed(2).replace(".",",")+" MB)");
+      var fd=new FormData();
+      fd.append("file",new Blob([zip],{type:"application/zip"}),zipName);
+      fetch("https://tmpfiles.org/api/v1/upload",{method:"POST",body:fd})
+      .then(function(r){if(!r.ok)throw new Error("upload "+r.status);return r.json();})
+      .then(function(up){
+        var url=up&&up.data&&up.data.url;
+        if(!url)throw new Error("upload bez adresu");
+        var payload=JSON.stringify({kind:"skaner-nova-job",job:jobId,
+          url:url,frames:nFrames,dims:dims,shape:shape,
+          at:new Date().toISOString(),app:APP_VERSION});
+        return fetch("https://webhook.site/"+token,
+          {method:"POST",headers:{"Content-Type":"text/plain"},body:payload});
+      }).then(function(r){
+        if(!r.ok)throw new Error("skrzynka Novy "+r.status);
+        var jobs=novaPendingJobs();
+        jobs.push({id:jobId,at:new Date().toISOString(),dims:dims,shape:shape});
+        novaSavePending(jobs);
+        novaStatus("✨ Wysłane do Novy ✔ Nova zbuduje model i odeśle gotowy "+
+          "3MF/STL sam do aplikacji — możesz skanować dalej.");
+      }).catch(function(e){
+        novaStatus("⚠ Wysyłka do Novy nie przeszła ("+(e&&e.message||e)+
+          ") — paczka zapisana w Pobrane/Skaner3D/"+zipName+", spróbuj jeszcze raz przy internecie.");
+      }).then(function(){if(btn)btn.disabled=false;});
+      return;
+    }catch(e){
+      novaStatus("⚠ Nie udało się spakować w tle: "+(e&&e.message||e)+
+        " — zdjęcia zostały, spróbuj jeszcze raz.");
+    }finally{
+      if(btn)btn.disabled=false;
+    }
+  },30);
 }
 function buildSilhouetteFallback(masks,dims,reason,keptIdx){
+  var autoShape=$("shapeSel").value||
+    ((typeof flatBottleHint==="function"&&flatBottleHint(
+      currentDims().map(function(v){return v>0?v:0;})))?"bottle":"");
+  if(autoShape){
+    return Promise.resolve().then(function(){
+      applyBuildResult(shapeResult(masks,keptIdx||masks.map(function(m,i){return i;}),autoShape),"silhouette");
+      setBuildUI(false);
+    });
+  }
   if($("shapeSel").value){
     return Promise.resolve().then(function(){
       applyBuildResult(shapeResult(masks,keptIdx||masks.map(function(m,i){return i;}),$("shapeSel").value),"silhouette");
@@ -970,6 +1165,7 @@ function buildPhoto(){
   }
   scaleWarnArmed=false;
   building=true;lastPhotoDims=null;window.__buildStallAt=0;
+  var rescueViews=null;
   setBuildUI(true,"Łączę zdjęcia fotogrametrią… maski AI",0.02);
   speak("Łączę zdjęcia w tle. Możesz patrzeć na pasek postępu.");
   var known=currentDims().map(function(v){return v>0?v:0;});
@@ -996,7 +1192,13 @@ function buildPhoto(){
       var vi=views.findIndex(function(v){return v.index===refMark.frameIndex;});
       if(vi>=0)ref={mm:refMark.mm,diameterPx:refMark.diameterPx,viewIndex:vi};
     }
+    rescueViews=views;
     var shape=$("shapeSel").value;
+    if(!shape&&typeof flatBottleHint==="function"&&flatBottleHint(known)){
+      shape="bottle";
+      say("Wykryłam płaską butelkę z wymiarów "+known.join("×")+
+        " mm — buduję przekrój owalny z profilu zdjęć, bez OpenCV.");
+    }
     if(shape){
       var ms=views.map(function(v){return v.mask;});
       return shapeResult(ms,views.map(function(v){return v.index;}),shape);
@@ -1060,6 +1262,46 @@ function buildPhoto(){
         .then(function(){return null;});
     });
   }).then(function(r){
+    /* v7.17 ratunek: fotogrametria blyszczacego/czarnego kubka dala
+       placek 73% — jesli maski wygladaja na walec/kubek, sama zamien
+       na ksztalt okragly/kubek z uszkiem zamiast oddawac bubel. */
+    if(r&&r.fidelity&&r.fidelity.meanIoU<0.85&&rescueViews&&
+       !$("shapeSel").value&&typeof shapeHint==="function"){
+      var ms2=rescueViews.map(function(v){return v.mask;});
+      var hint2=shapeHint(ms2);
+      if(hint2){
+        var dims2=null,src2=null;
+        var known2=currentDims().map(function(v){return v>0?v:0;});
+        if(!(known2[0]>0||known2[2]>0)){
+          var coinMm2=PhotoEngine.COINS[$("refType").value]||0;
+          var ref2=coinMm2?PhotoEngine.autoReference(rescueViews,coinMm2):null;
+          if(ref2){
+            var widths=ms2.map(function(m){return m.bbox[2]-m.bbox[0]+1;})
+              .sort(function(a,b){return a-b;});
+            var medW=widths[widths.length>>1];
+            var bodyW=coinMm2*medW/ref2.diameterPx;
+            if(bodyW>20&&bodyW<250){
+              dims2=[bodyW,0,0];src2="skala z monety "+coinMm2+" mm";
+            }
+          }
+        }
+        try{
+          var cand=shapeResult(ms2,
+            rescueViews.map(function(v){return v.index;}),
+            hint2.shape,dims2,src2);
+          if(cand.fidelity&&cand.fidelity.meanIoU>
+             r.fidelity.meanIoU+0.03){
+            cand.tips=(cand.tips||[]).concat([
+              "fotogrametria wyszła słabo ("+
+              Math.round(r.fidelity.meanIoU*100)+
+              "%) — sama zamieniłam model na kształt "+
+              (hint2.shape==="mug"?"kubka z uszkiem":"okrągły")+
+              ". Jak to nie kubek/słoik, wybierz kształt ręcznie w punkcie 3."]);
+            r=cand;
+          }
+        }catch(e){}
+      }
+    }
     if(r)applyBuildResult(r,"photo");
   }).catch(function(e){
     if(window.__buildStallAt&&Date.now()-window.__buildStallAt<120000){
@@ -1920,6 +2162,7 @@ if(typeof document!=="undefined"&&document.getElementById)document.addEventListe
    location.reload();
   },1400);
  }
+ var activeManifestUrl=MANIFEST_URL;
  var updater=createSkanerUpdater({
   fetch:function(u,o){return fetch(u,o);},
   store:(typeof indexedDB!=="undefined")?skanerUpdateStore(indexedDB)
@@ -1931,7 +2174,7 @@ if(typeof document!=="undefined"&&document.getElementById)document.addEventListe
   saveState:function(){},
   launch:function(pkg,version){launchUpdatePackage(version);},
   currentVersion:APP_VERSION,
-  manifestUrl:function(){return MANIFEST_URL;},
+  manifestUrl:function(){return activeManifestUrl;},
   subtle:(window.crypto&&crypto.subtle)?crypto.subtle:null
  });
  try{document.getElementById("verLab").textContent=APP_VERSION;}catch(e){}
@@ -1939,14 +2182,49 @@ if(typeof document!=="undefined"&&document.getElementById)document.addEventListe
     i instaluje nowa wersje (bez guzika). Cicho, gdy jest aktualna albo
     nie ma sieci. Paczka, ktora raz nie wystartowala, jest pomijana
     (zabezpieczenie przed petla restartow) do nastepnej wersji. */
+ /* Kanal testowy tylko dla wlasciciela: wersje testowe ida na osobny
+    manifest (test/manifest.json) i pobiera je WYLACZNIE instalacja
+    z zweryfikowanym kluczem OWNER (podpis ECDSA sprawdzany tu od nowa,
+    samo pole type w localStorage nie wystarcza). Kupujacy z kluczem
+    tygodniowym widza tylko kanal publiczny. Po zatwierdzeniu wersji
+    testowej przez wlasciciela ta sama paczka trafia na manifest
+    publiczny i dopiero wtedy dostaja ja wszyscy. */
+ function skanerIsOwner(){
+  try{
+   var stored=JSON.parse(localStorage.getItem("skaner-activation-v2")||"null");
+   if(!stored||stored.type!=="owner"||!stored.code)return Promise.resolve(false);
+   if(typeof skanerCheckCode!=="function"||typeof SKANER_INST==="undefined")
+    return Promise.resolve(false);
+   if(stored.inst&&stored.inst!==SKANER_INST)return Promise.resolve(false);
+   return skanerCheckCode(stored.code,SKANER_INST).then(function(res){
+    return !!(res&&res.type==="owner");
+   }).catch(function(){return false;});
+  }catch(e){return Promise.resolve(false);}
+ }
  setTimeout(function(){
   try{
    var b=document.getElementById("updateBanner");
-   updater.checkUpdate({auto:true}).then(function(r){
-    if(r&&r.status==="updated"&&b){
-     b.innerHTML="⬆️ <b>Pobrano aktualizację "+r.version+"</b> — aplikacja sama się restartuje, poczekaj chwilę.";
-     b.style.display="block";
+   skanerIsOwner().then(function(owner){
+    var chain;
+    if(owner){
+     activeManifestUrl=TEST_MANIFEST_URL;
+     chain=updater.checkUpdate({auto:true}).then(function(r){
+      if(r&&r.status==="updated")return r;
+      /* brak nowszej testowej / kanal testowy niedostepny:
+         wlasciciel dalej dostaje aktualizacje publiczne */
+      activeManifestUrl=MANIFEST_URL;
+      return updater.checkUpdate({auto:true});
+     });
+    }else{
+     activeManifestUrl=MANIFEST_URL;
+     chain=updater.checkUpdate({auto:true});
     }
+    return chain.then(function(r){
+     if(r&&r.status==="updated"&&b){
+      b.innerHTML="⬆️ <b>Pobrano aktualizację "+r.version+"</b> — aplikacja sama się restartuje, poczekaj chwilę.";
+      b.style.display="block";
+     }
+    });
    }).catch(function(){});
   }catch(e){}
  },1200);
@@ -2037,7 +2315,7 @@ function wizApply(){
   var ring=document.getElementById("ring");if(ring)wizHideEl(ring.parentElement);
  }else if(wizStep==="size"){
   wizHead(3,"Jak duży jest przedmiot?",
-   "Masz suwmiarkę? Wpisz wymiary w mm. <b>Nie wiesz — zostaw zera</b>, rozmiar wyjdzie z monety 5 zł. <b>Kształt:</b> słoik/butelka = okrągły, pudełko = pudełkowy, reszta = dowolny. Potem <b>Dalej</b>.");
+   "Masz suwmiarkę? Wpisz wymiary w mm. <b>Nie wiesz — zostaw zera</b>, rozmiar wyjdzie z monety 5 zł. <b>Kształt:</b> słoik/butelka = okrągły, kubek z uszkiem = kubek (szerokość = średnica bez uszka), pudełko = pudełkowy, reszta = dowolny. Potem <b>Dalej</b>.");
   wizOnly([4]);
   wizHide('#thr,#buildPhotoBtn,#buildSilBtn,#buildBox,#frameQualityInfo,#preview,#overlayView,#overlayInfo,#measureBtn,#measureInfo,#status');
   wizHide('button[onclick="applyCarTolerance()"]');
@@ -2048,7 +2326,7 @@ function wizApply(){
   wizHead(4,"Buduję model 🧊",
    "Nic nie musisz robić — poczekaj, aż pasek dojdzie do końca. Aplikacja sama przejdzie dalej.");
   wizOnly([4]);
-  wizHide('#dimW,#dimD,#dimH,#thr,#shapeSel,#topFile,#buildSilBtn,#frameQualityInfo,#overlayView,#overlayInfo,#measureBtn,#measureInfo');
+  wizHide('#novaAiBox,#dimW,#dimD,#dimH,#thr,#shapeSel,#topFile,#buildSilBtn,#frameQualityInfo,#overlayView,#overlayInfo,#measureBtn,#measureInfo');
   wizHide('button[onclick="applyCarTolerance()"]');
   var thr2=document.getElementById("thrVal");if(thr2)wizHideEl(thr2.closest("label"));
   var inv2=document.getElementById("invert");if(inv2)wizHideEl(inv2.closest("label"));
@@ -2065,7 +2343,7 @@ function wizApply(){
   wizHead(5,"Gotowe! 🎉 Zapisz do druku",
    "Obróć model palcem i sprawdź, czy wygląda dobrze. Potem naciśnij <b>zielony przycisk 3MF</b> — plik otworzysz w Bambu Studio i drukujesz.");
   wizOnly([4,5,7,8]);
-  wizHide('#dimW,#dimD,#dimH,#thr,#shapeSel,#topFile,#buildPhotoBtn,#buildSilBtn,#buildBox,#frameQualityInfo,#overlayView,#overlayInfo,#measureBtn,#measureInfo,#status,#plateView,#projectList,#library');
+  wizHide('#novaAiBox,#dimW,#dimD,#dimH,#thr,#shapeSel,#topFile,#buildPhotoBtn,#buildSilBtn,#buildBox,#frameQualityInfo,#overlayView,#overlayInfo,#measureBtn,#measureInfo,#status,#plateView,#projectList,#library');
   wizHide('button[onclick="applyCarTolerance()"],button[onclick="exportOBJ()"],button[onclick="exportZIP()"],button[onclick="saveProject()"]');
   var thr3=document.getElementById("thrVal");if(thr3)wizHideEl(thr3.closest("label"));
   var inv3=document.getElementById("invert");if(inv3)wizHideEl(inv3.closest("label"));
@@ -2341,6 +2619,11 @@ function copyInstNumber(){
 }
 function skanerUnlock(res){
  window.__skanerActivated=true;
+ window.__skanerOwner=!!(res&&res.type==="owner");
+ try{var nb=document.getElementById("novaAiBox");
+  if(nb)nb.style.display=window.__skanerOwner?"block":"none";
+  if(window.__skanerOwner&&typeof novaCheckResults==="function")
+    setTimeout(novaCheckResults,1500);}catch(e){}
  document.getElementById("activation").style.display="none";
  try{if(!localStorage.getItem("skaner-first-run-done"))
   document.getElementById("firstRun").style.display="flex";}catch(e){}
