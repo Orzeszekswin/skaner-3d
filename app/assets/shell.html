@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skaner 3D MaD3D</title>
+<style>html,body{margin:0;height:100%;background:#10141c;color:#eee;
+font-family:system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center;text-align:center}
+#msg{padding:24px;font-size:17px;line-height:1.5}
+#pkgFrame{position:fixed;inset:0;width:100%;height:100%;border:0;background:#10141c}</style></head>
+<body><div id="msg">✨ Uruchamiam Skaner 3D…</div>
+<script>
+"use strict";
+/* SHELL STARTOWY APK (assets/index.html w APK).
+   MainActivity laduje ten plik z https://appassets.androidplatform.net/assets/index.html
+   - brak nowszej paczki -> location.replace("app.html") (wersja wbudowana);
+   - jest nowsza paczka z IndexedDB i poprzedni start doszedl do init
+     -> paczka w pelnoekranowym iframe srcdoc (dziedziczy origin, wiec
+     localStorage z projektami i IndexedDB z mediami dzialaja);
+   - paczka uszkodzona / poprzedni start nie doszedl do init / watchdog
+     -> paczka kasowana i start wersji wbudowanej.
+   BUNDLED_VERSION musi zgadzac sie z APP_VERSION w app.html. */
+const BUNDLED_VERSION="__BUNDLED_VERSION__";
+const BUNDLED_APP_URL="app.html";
+/* __UPDATE_LOGIC__ */
+const SHELL_TIMEOUTS=(typeof window!=="undefined"&&window.__SKANER_SHELL_TIMEOUTS__)||{};
+const IDB_TIMEOUT_MS=SHELL_TIMEOUTS.idb||5000;
+const PACKAGE_BOOT_TIMEOUT_MS=SHELL_TIMEOUTS.boot||20000;
+const PACKAGE_ALIVE_TIMEOUT_MS=SHELL_TIMEOUTS.alive||60000;
+
+function setMsg(html){try{document.getElementById("msg").innerHTML=html;}catch(e){}}
+function goBundled(note){
+ if(note){try{localStorage.setItem(SKANER_NOTE_KEY,note);}catch(e){}}
+ location.replace(BUNDLED_APP_URL);
+}
+function withTimeout(promise,ms){
+ return Promise.race([promise,new Promise((_,reject)=>
+  setTimeout(()=>reject(new Error("timeout")),ms))]);
+}
+function launchPackage(record,store){
+ try{localStorage.setItem(SKANER_BOOTING_KEY,record.version);}catch(e){}
+ setMsg("✨ Uruchamiam aktualizację "+record.version+"…");
+ const frame=document.createElement("iframe");
+ frame.id="pkgFrame";
+ frame.setAttribute("title","Skaner 3D MaD3D");
+ frame.setAttribute("allow","camera; microphone");
+ frame.srcdoc=record.pkg;
+ document.body.appendChild(frame);
+ const started=Date.now();
+ const watchdog=setInterval(()=>{
+  let booted=false,alive=false;
+  try{booted=!!(frame.contentWindow&&frame.contentWindow.__skanerBooted);
+      alive=!!(frame.contentWindow&&frame.contentWindow.__skanerAlive);}catch(e){}
+  if(booted){clearInterval(watchdog);return;}
+  const limit=alive?PACKAGE_ALIVE_TIMEOUT_MS:PACKAGE_BOOT_TIMEOUT_MS;
+  if(Date.now()-started>limit){
+   clearInterval(watchdog);
+   const drop=store?store.del().catch(()=>{}):Promise.resolve();
+   drop.then(()=>goBundled("paczka "+record.version+" nie wystartowała - fallback"));
+  }
+ },250);
+}
+(async function boot(){
+ let record=null,bootingFlag=null;
+ try{bootingFlag=localStorage.getItem(SKANER_BOOTING_KEY);}catch(e){}
+ const store=(typeof indexedDB!=="undefined")?skanerUpdateStore(indexedDB):null;
+ if(store){
+  try{record=await withTimeout(store.get(),IDB_TIMEOUT_MS);}
+  catch(e){record=null;}
+ }
+ const decision=decideBoot(record,BUNDLED_VERSION,bootingFlag);
+ if(decision.dropRecord&&store){try{await withTimeout(store.del(),IDB_TIMEOUT_MS);}catch(e){}}
+ if(decision.action==="package"){
+  launchPackage(record,store);
+ }else{
+  try{localStorage.removeItem(SKANER_BOOTING_KEY);}catch(e){}
+  goBundled(decision.reason&&record?decision.reason:"");
+ }
+})().catch(()=>goBundled("blad shella - fallback"));
+</script></body></html>
