@@ -16,10 +16,14 @@ Bez uprzedniej pisemnej zgody właściciela zabrania się w szczególności:
 - modyfikowania aplikacji w celu usunięcia lub obejścia aktywacji
   i niniejszych ograniczeń.
 
-Klucz aktywacji jest osobisty. Klucz tygodniowy jest ważny wyłącznie
-od poniedziałku do niedzieli tygodnia, na który został wydany, i po
-tym czasie przestaje działać. Klucz właściciela jest bezterminowy
-i nie podlega udostępnianiu osobom trzecim.
+Klucz aktywacji jest osobisty i przypisany do numeru instalacji
+kupującego, widocznego w aplikacji. Klucz działa wyłącznie na tej
+instalacji; nie wolno go przenosić na inną instalację ani urządzenie.
+Klucz tygodniowy jest ważny wyłącznie od poniedziałku do niedzieli
+tygodnia, na który został wydany, i po tym czasie przestaje działać
+— co tydzień wymagany jest nowy klucz. Klucz właściciela jest
+bezterminowy, przypisany do instalacji właściciela i nie podlega
+udostępnianiu osobom trzecim.
 
 Właściciel może w każdej chwili unieważnić klucz, w szczególności przy
 naruszeniu niniejszej licencji.
