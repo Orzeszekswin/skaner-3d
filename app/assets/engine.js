@@ -252,6 +252,71 @@ function cleanMask(mask,w,h){
   if(best)best.forEach(function(p){fin[p]=1;});
   return fin;
 }
+/* --- reczna poprawka maski palcem ---
+   UWAGA: poprawki NIE wolno przepuszczac przez finalizeMask/cleanMask:
+   filtr wiekszosciowy zjada cienkie kreski, wypelnianie dziur kasuje
+   wymazany otwor, a wybor najwiekszej skladowej kasuje domalowana
+   czesc odlaczona od bryly (uchwyt, antenka). Tu tylko statystyki. */
+function maskStats(m){
+  var w=m.w,h=m.h,minx=w,miny=h,maxx=-1,maxy=-1,cnt=0,sumx=0,sumy=0;
+  for(var y=0;y<h;y++)for(var x=0;x<w;x++)if(m.data[y*w+x]){
+    cnt++;sumx+=x;sumy+=y;
+    if(x<minx)minx=x;if(x>maxx)maxx=x;if(y<miny)miny=y;if(y>maxy)maxy=y;}
+  if(!cnt){m.bbox=[0,0,w-1,h-1];m.count=0;m.coverage=0;
+    m.centroid=[w/2,h/2];m.warnings=["maska pusta — domaluj przedmiot palcem"];
+    return m;}
+  m.bbox=[minx,miny,maxx,maxy];m.count=cnt;m.coverage=cnt/(w*h);
+  m.centroid=[sumx/cnt,sumy/cnt];
+  var warnings=[];
+  if(m.coverage>0.82)warnings.push("maska zajmuje "+
+    Math.round(m.coverage*100)+"% ramki — wymaz tlo gumka");
+  if(minx<=0||miny<=0||maxx>=w-1||maxy>=h-1)
+    warnings.push("maska dotyka krawedzi ramki");
+  m.warnings=warnings;
+  return m;
+}
+function applyBrush(m,points,radius,value){
+  // points: [{x,y}] w px maski; stemple co radius/2 wzdluz odcinkow,
+  // zeby szybki ruch palca nie zostawial dziur
+  var r=Math.max(1,radius||4),changed=0;
+  function stamp(cx,cy){
+    var x0=Math.max(0,Math.floor(cx-r)),x1=Math.min(m.w-1,Math.ceil(cx+r));
+    var y0=Math.max(0,Math.floor(cy-r)),y1=Math.min(m.h-1,Math.ceil(cy+r));
+    for(var y=y0;y<=y1;y++)for(var x=x0;x<=x1;x++){
+      var dx=x-cx,dy=y-cy;
+      if(dx*dx+dy*dy<=r*r&&m.data[y*m.w+x]!==value){
+        m.data[y*m.w+x]=value;changed++;}
+    }
+  }
+  for(var i=0;i<points.length;i++){
+    if(i===0){stamp(points[0].x,points[0].y);continue;}
+    var a=points[i-1],b=points[i];
+    var dist=Math.hypot(b.x-a.x,b.y-a.y);
+    var steps=Math.max(1,Math.ceil(dist/(r/2)));
+    for(var s=1;s<=steps;s++)
+      stamp(a.x+(b.x-a.x)*s/steps,a.y+(b.y-a.y)*s/steps);
+  }
+  if(changed){m.manual=true;maskStats(m);}
+  return changed;
+}
+function removeComponentAt(m,px,py){
+  // dotkniecie plamy tla (cien, krawedz stolu) usuwa cala skladowa
+  var w=m.w,h=m.h,sx=Math.round(px),sy=Math.round(py);
+  if(sx<0||sy<0||sx>=w||sy>=h||!m.data[sy*w+sx])return 0;
+  var stack=[sy*w+sx],comp=[],seen=new Uint8Array(w*h);
+  seen[sy*w+sx]=1;
+  while(stack.length){
+    var p=stack.pop();comp.push(p);
+    var x=p%w,y=(p/w)|0;
+    if(x>0&&m.data[p-1]&&!seen[p-1]){seen[p-1]=1;stack.push(p-1);}
+    if(x<w-1&&m.data[p+1]&&!seen[p+1]){seen[p+1]=1;stack.push(p+1);}
+    if(y>0&&m.data[p-w]&&!seen[p-w]){seen[p-w]=1;stack.push(p-w);}
+    if(y<h-1&&m.data[p+w]&&!seen[p+w]){seen[p+w]=1;stack.push(p+w);}
+  }
+  comp.forEach(function(p){m.data[p]=0;});
+  m.manual=true;maskStats(m);
+  return comp.length;
+}
 function maskAt(m,u,v){ // u,v 0..1 w obrebie bbox (wyrownanie: centrowanie+skala), v od dolu
   var b=m.bbox,x=Math.round(b[0]+u*(b[2]-b[0])),y=Math.round(b[3]-v*(b[3]-b[1]));
   if(x<0||y<0||x>=m.w||y>=m.h)return 0;
@@ -1281,4 +1346,565 @@ function buildShape(masks,dims,shape,top,opts){
   return{model:{vox:vox,nx:nx,ny:ny,nz:nz,W:W,D:D,H:H,count:count},dims:[W,D,H],guessed:guessed};
 }
 
-if(typeof module!=="undefined")module.exports={meshStats:meshStats,qualityReport:qualityReport,reprojectionIoU:reprojectionIoU,orientForPrint:orientForPrint,placeOnPlate:placeOnPlate,smoothTris:smoothTris,decimateTris:decimateTris,repairTris:repairTris,kmeansColors:kmeansColors,zipStore:zipStore,threeMF:threeMF,lightAdvice:lightAdvice,frameQuality:frameQuality,parseSTL:parseSTL,alignFrames:alignFrames,carveHull:carveHull,transformTris:transformTris,printEstimate:printEstimate,segmentMask:segmentMask,buildHull:buildHull,surfaceTris:surfaceTris,stlBinary:stlBinary,objText:objText,cropRect:cropRect,maskFromRaw:maskFromRaw,aiPreprocess:aiPreprocess,aiPostprocess:aiPostprocess,maskDescriptor:maskDescriptor,sigDistance:sigDistance,sharpness:sharpness,createAutoState:createAutoState,autoDecide:autoDecide,autoNoteSaved:autoNoteSaved,AI_SIZE:AI_SIZE,majority3d:majority3d,largestComponent:largestComponent,applyTolerance:applyTolerance,measureDistance:measureDistance,sampleTriColorsPure:sampleTriColorsPure,bambu3MF:bambu3MF,makeProjectRecord:makeProjectRecord,validateProjectRecord:validateProjectRecord,weld:weld,unweld:unweld,buildShape:buildShape,shapeHint:shapeHint,flatBottleHint:flatBottleHint,smoothProfile:smoothProfile,profileFromMasks:profileFromMasks,splitDimsForPlate:splitDimsForPlate};
+/* =====================================================================
+   PROPOZYCJA A (kanał testowy, NIEPODŁĄCZONA) — ulepszenia buildShape
+   z engine.js: profil przód+bok, taliowanie, wygładzanie, czop/gniazdo
+   dla modeli >256 mm. Nie edytuje głównych plików; do wklejenia do
+   engine.js przed module.exports (patrz PATCH.md w tym folderze).
+   Styl celowo jak engine.js (ES5, czyste funkcje, testowalne w Node).
+
+   UWAGA: w trakcie pisania tej propozycji (2026-12-31 12:33 UTC)
+   główny engine.js dostał smoothProfile, profil boku dla "bottle"
+   (tercyle proporcji bbox, >=6 masek) i splitDimsForPlate (sam plan
+   wymiarów części). Ta propozycja jest deltą ponad ten stan:
+   1. Klasyfikacja przód/bok po OCZEKIWANEJ proporcji z suwmiarki
+      (W/H vs D/H, tolerancja 1,20, kadry diagonalne odrzucane)
+      zamiast tercyli: tercyl przy kadrach głównie z przodu
+      (11 przód + 1 bok) wkłada kadry z przodu do "boku" i głębokość
+      korka wraca do profilu przodu; przy samych kadrach z przodu
+      tercyl po cichu robi bok z przodu, tu jest ostrzeżenie w notes.
+      Działa też dla box/round/top, nie tylko bottle, i przyjmuje
+      jawne opts.frontMasks/sideMasks (2 zdjęcia z UI).
+   2. Przesunięcie środka profilu cx(z), cy(z): szyjka/korek nie muszą
+      być na środku (obecny kod zawsze centruje przekrój).
+   3. Wygładzanie krawędziowe (bilateralne) zamiast [1,2,1]x2:
+      szum masek znika, ale ramię butelki i taliowanie (wąska talia
+      między szerszymi strefami) nie są rozmywane; wykryta talia jest
+      dodatkowo przywracana i raportowana w notes. Dziury w profilu
+      (wiersz 0) są interpolowane — obecny kod pomija taką warstwę
+      (f<=0: continue) i rozcina model. Interpolacja Catmull-Rom
+      między wierszami profilu zamiast najbliższego wiersza.
+   4. Przekrój: płaska butelka = stadium (płaski przód/tył, półokrągłe
+      boki) zamiast elipsy (elipsa gubi ~15% pola przekroju 145x48),
+      pudełko = superelipsa (zaokrąglone narożniki zamiast ostrych).
+   5. Siatka anizotropowa ~1,2 mm w poziomie (obecnie komórka
+      max(W,D,H)/128: dla butelki 320 mm głębokość 48 mm ma tylko
+      19 wokseli po 2,5 mm), z limitem łącznej liczby wokseli.
+   6. splitForPlate(): prawdziwe dzielenie geometrii wokseli
+      (splitDimsForPlate zwraca tylko plan wymiarów, tylko oś Z,
+      cięcie co 236 mm bez względu na kształt, czop/gniazdo jako
+      flagi). Tu: dowolna oś >256 mm (P2S to 256x256x256, obecny
+      orientForPrint sprawdza tylko rzut XY), czop (zaokrąglony
+      prostokąt, fazowana końcówka) i gniazdo (luz 0,7 mm na
+      średnicy, lejek na wejściu, walidacja ścianki wokół gniazda).
+      Cięcie wybierane przy talii/najwęższym stabilnym przekroju,
+      nie na ramieniu ani szyjce.
+   ===================================================================== */
+"use strict";
+
+/* ---------- pomocnicze ---------- */
+function bsMedian(v){
+  if(!v.length)return 0;
+  var s=v.slice().sort(function(a,b){return a-b;}),m=s.length>>1;
+  return s.length%2?s[m]:(s[m-1]+s[m])/2;
+}
+function bsClamp(v,a,b){return v<a?a:(v>b?b:v);}
+
+/* Profil z masek: f[i] = szerokość wiersza / szerokość bbox (i=0 dół),
+   c[i] = przesunięcie środka wiersza względem środka bbox, w ułamku
+   szerokości bbox. Mediana po kadrach odrzuca palec/uszko w kadrze. */
+function bsProfileFromMasks(masks,N){
+  var cols=[],cents=[],asp=[];
+  for(var i=0;i<N;i++){cols.push([]);cents.push([]);}
+  (masks||[]).forEach(function(m){
+    if(!m||!m.bbox||!m.data)return;
+    var b=m.bbox,h=b[3]-b[1]+1,w=b[2]-b[0]+1;
+    if(h<8||w<8)return;
+    asp.push(w/h);
+    for(var i=0;i<N;i++){
+      var y=b[3]-Math.floor((i+0.5)/N*h),a=-1,z=-1;
+      for(var x=b[0];x<=b[2];x++)if(m.data[y*m.w+x]){if(a<0)a=x;z=x;}
+      if(a<0){cols[i].push(0);}
+      else{
+        cols[i].push((z-a+1)/w);
+        cents[i].push(((a+z)/2-(b[0]+b[2])/2)/w);
+      }
+    }
+  });
+  if(!asp.length)return null;
+  var f=cols.map(bsMedian),c=cents.map(bsMedian);
+  /* przeskalowanie: najszerszy wiersz profilu ma być 1 (= wymiar z
+     suwmiarki); mediana potrafi dać 0,96, gdy maksima kadrów wypadają
+     na różnych wysokościach */
+  var mx=Math.max.apply(null,f);
+  if(mx>0.7&&mx<1.05)for(var j=0;j<N;j++)f[j]=Math.min(1.02,f[j]/mx);
+  return{f:f,c:c,count:asp.length,aspMed:bsMedian(asp)};
+}
+
+/* Dziury wewnątrz profilu (wiersz 0 między wypełnionymi — np. błysk na
+   szyjce) interpolujemy zamiast zostawiać pustą warstwę, która rozcina
+   model na dwie bryły. */
+function bsFillGaps(f){
+  var n=f.length,first=-1,last=-1,i;
+  for(i=0;i<n;i++)if(f[i]>0.01){if(first<0)first=i;last=i;}
+  if(first<0)return f.slice();
+  var out=f.slice();
+  for(i=first;i<=last;i++){
+    if(out[i]>0.01)continue;
+    var a=i-1;while(a>first&&out[a]<=0.01)a--;
+    var b=i+1;while(b<last&&f[b]<=0.01)b++;
+    out[i]=f[a]+(f[b]-f[a])*(i-a)/Math.max(1,b-a);
+  }
+  return out;
+}
+
+/* Wykrywanie talii: lokalne minimum z prominencją > 0,045 między
+   szerszymi strefami po obu stronach (uchwyt butelki, przewężenie). */
+function bsFindWaists(f){
+  var n=f.length,win=Math.round(n*0.25),out=[],i,j;
+  for(i=Math.round(n*0.08);i<=Math.round(n*0.92);i++){
+    if(f[i]>f[i-1]||f[i]>f[i+1])continue;
+    var lMax=0,rMax=0;
+    for(j=Math.max(0,i-win);j<i;j++)lMax=Math.max(lMax,f[j]);
+    for(j=i+1;j<=Math.min(n-1,i+win);j++)rMax=Math.max(rMax,f[j]);
+    var prom=Math.min(lMax,rMax)-f[i];
+    if(prom>0.045)out.push({i:i,z:i/(n-1),depth:f[i],prominence:prom});
+  }
+  /* sąsiednie minima zlewamy w najgłębsze */
+  var merged=[];
+  out.forEach(function(w){
+    var last=merged[merged.length-1];
+    if(last&&w.i-last.i<=3){if(w.depth<last.depth)merged[merged.length-1]=w;}
+    else merged.push(w);
+  });
+  return merged;
+}
+
+/* Wygładzanie profilu: mediana-3 (kolce), potem bilateralne
+   [1,2,3,2,1] z wagą zależną od różnicy wartości — szum ~0,01
+   wygładza, skok ramienia >0,08 zostawia. Na koniec przywrócenie
+   głębokości wykrytych talii (wygładzanie ich spłyca). */
+function bsSmoothProfile(raw,opts){
+  opts=opts||{};
+  var f=bsFillGaps(raw),n=f.length,i,j;
+  var med=f.map(function(v,i){
+    return bsMedian([f[Math.max(0,i-1)],v,f[Math.min(n-1,i+1)]]);});
+  var light=med.slice(); /* lekko wygładzony = odniesienie dla talii */
+  var cur=med;
+  var passes=opts.passes===undefined?2:opts.passes;
+  for(var pass=0;pass<passes;pass++){
+    var next=cur.slice();
+    for(i=0;i<n;i++){
+      var sum=0,wsum=0;
+      for(j=-2;j<=2;j++){
+        var k=bsClamp(i+j,0,n-1);
+        var base=(j===0?3:(Math.abs(j)===1?2:1));
+        var d=(cur[k]-cur[i])/0.03;
+        var w=base*Math.exp(-d*d);
+        sum+=w*cur[k];wsum+=w;
+      }
+      next[i]=sum/wsum;
+    }
+    cur=next;
+  }
+  var waists=bsFindWaists(light);
+  waists.forEach(function(w){
+    /* odniesienie = surowy profil (mediana-3 sama spłyca ostrą talię),
+       ale nie głębiej niż 0,04 pod light — ochrona przed szumem;
+       pojedyncza szpilka w dół nie przejdzie wykrywania na light */
+    for(j=-2;j<=2;j++){
+      var k=w.i+j;
+      if(k<0||k>=n)continue;
+      var ref=Math.max(light[k]-0.04,f[k]+0.008+0.008*Math.abs(j));
+      cur[k]=Math.min(cur[k],ref);
+    }
+    w.depth=cur[w.i];
+  });
+  /* płaska podstawa / płaski wierzch (korek): tylko gdy profil przy
+     krawędzi jest już szeroki (>0,5) — kuli/sfery nie spłaszczamy */
+  var edge=Math.max(2,Math.round(n*0.02));
+  if(opts.flatBase!==false&&cur[0]>0.5){
+    var baseV=bsMedian(cur.slice(edge,edge*3));
+    for(i=0;i<edge;i++)cur[i]=Math.max(cur[i],baseV);
+  }
+  if(opts.flatTop!==false&&cur[n-1]>0.5){
+    var topV=bsMedian(cur.slice(n-edge*3,n-edge));
+    for(i=n-edge;i<n;i++)cur[i]=Math.max(cur[i],topV);
+  }
+  for(i=0;i<n;i++)cur[i]=bsClamp(cur[i],0,1.02);
+  return{f:cur,waists:waists,light:light};
+}
+
+/* Środek profilu wygładzamy mocniej (zwykły gauss) i ograniczamy tak,
+   by przekrój nie wyszedł poza zadeklarowany wymiar: |c|+f/2 <= 0,5. */
+function bsSmoothCenter(c,f){
+  var n=c.length,cur=c.slice(),i,j;
+  for(var pass=0;pass<3;pass++){
+    var next=cur.slice();
+    for(i=0;i<n;i++){
+      var sum=0,wsum=0;
+      for(j=-2;j<=2;j++){
+        var k=bsClamp(i+j,0,n-1),w=(j===0?3:(Math.abs(j)===1?2:1));
+        sum+=w*cur[k];wsum+=w;
+      }
+      next[i]=sum/wsum;
+    }
+    cur=next;
+  }
+  for(i=0;i<n;i++){
+    var lim=Math.max(0,(1-f[i])/2)*0.98;
+    cur[i]=bsClamp(cur[i],-lim,lim);
+  }
+  return cur;
+}
+
+/* Próbkowanie profilu na wysokości t (0..1): Catmull-Rom, przycięte do
+   zakresu sąsiadów, żeby przy ramieniu nie było przeregulowania. */
+function bsSample(p,t){
+  var n=p.length,x=bsClamp(t,0,1)*(n-1),i=Math.floor(x),u=x-i;
+  if(i>=n-1)return p[n-1];
+  var p0=p[Math.max(0,i-1)],p1=p[i],p2=p[i+1],p3=p[Math.min(n-1,i+2)];
+  var v=0.5*((2*p1)+(-p0+p2)*u+(2*p0-5*p1+4*p2-p3)*u*u+
+             (-p0+3*p1-3*p2+p3)*u*u*u);
+  return bsClamp(v,Math.min(p1,p2)-0.01,Math.max(p1,p2)+0.01);
+}
+
+/* Klasyfikacja kadrów na przód/bok po proporcji bbox.
+   Oczekiwana proporcja przodu W/H, boku D/H; kadr diagonalny ma
+   proporcję pośrednią i jest odrzucany (zanieczyszczałby oba profile).
+   opts.frontMasks / opts.sideMasks = jawne wskazanie (np. 2 zdjęcia
+   z UI: przód i bok) — wtedy klasyfikacja nie jest potrzebna. */
+function bsClassify(masks,W,D,H,opts){
+  opts=opts||{};
+  var valid=(masks||[]).filter(function(m){
+    return m&&m.bbox&&(m.bbox[2]-m.bbox[0]+1)>=8&&(m.bbox[3]-m.bbox[1]+1)>=8;});
+  if(opts.frontMasks&&opts.frontMasks.length)
+    return{front:opts.frontMasks,side:(opts.sideMasks&&opts.sideMasks.length)?
+      opts.sideMasks:opts.frontMasks,diag:0,mode:"explicit"};
+  var ratio=Math.max(W,D)/Math.max(1,Math.min(W,D));
+  if(ratio<=1.25||!(H>0))
+    return{front:valid,side:valid,diag:0,mode:"single"};
+  var aspF=W/H,aspS=D/H,tol=Math.log(opts.classTol||1.20);
+  var front=[],side=[],diag=0,scored=[];
+  valid.forEach(function(m){
+    var b=m.bbox,asp=(b[2]-b[0]+1)/(b[3]-b[1]+1);
+    var dF=Math.abs(Math.log(asp/aspF)),dS=Math.abs(Math.log(asp/aspS));
+    scored.push({m:m,dF:dF,dS:dS});
+    if(Math.min(dF,dS)>tol){diag++;return;}
+    (dF<=dS?front:side).push(m);
+  });
+  var mode="aspect";
+  /* awaryjnie: brak którejś grupy (np. tylko kadry diagonalne albo
+     zgadywane wymiary) — bierzemy kadry najbliższe oczekiwanej
+     proporcji, żeby bok nie zniknął całkiem */
+  function fallback(list,key){
+    if(list.length)return list;
+    var k=Math.max(1,Math.round(valid.length/6));
+    mode="aspect-fallback";
+    return scored.slice().sort(function(a,b){return a[key]-b[key];})
+      .slice(0,k).map(function(s){return s.m;});
+  }
+  front=fallback(front,"dF");side=fallback(side,"dS");
+  return{front:front,side:side,diag:diag,mode:mode};
+}
+
+/* ---------- budowanie bryły ---------- */
+/* buildShape2(masks,dims,shape,top,opts) — jak buildShape, plus:
+   opts.frontMasks/sideMasks, opts.cell (mm, dom. 1,2),
+   opts.minNeckMm (dom. 3,5), opts.exponent (superelipsa).
+   Zwraca dodatkowo profiles{} i notes[] (po polsku, do UI). */
+function buildShape2(masks,dims,shape,top,opts){
+  opts=opts||{};
+  if(shape==="top"&&!top)throw new Error("Dodaj najpierw zdjęcie z góry.");
+  if(shape==="mug"&&typeof buildShape==="function")
+    return buildShape(masks,dims,shape,top,opts); /* kubek bez zmian */
+  var N=128,notes=[];
+  var all=bsProfileFromMasks(masks,N);
+  if(!all)throw new Error("Brak czytelnych masek przedmiotu.");
+  var r=all.aspMed;
+  var W=dims[0]||dims[1],H=dims[2];
+  var guessed=!(W&&H);
+  if(!W)W=H?H*r:60;
+  if(!H)H=W/r;
+  var tb=top&&top.bbox;
+  var D=(shape==="round"&&!dims[1])?W:
+    (dims[1]||(shape==="top"?W*(tb[3]-tb[1]+1)/(tb[2]-tb[0]+1):
+      (shape==="bottle"?W*0.35:W)));
+  var cls=bsClassify(masks,W,D,H,opts);
+  var pFraw=bsProfileFromMasks(cls.front,N)||all;
+  var pSraw=(cls.mode==="single")?pFraw:(bsProfileFromMasks(cls.side,N)||pFraw);
+  var smF=bsSmoothProfile(pFraw.f,opts),smS=bsSmoothProfile(pSraw.f,opts);
+  var pF=smF.f,pS=smS.f;
+  var cF=bsSmoothCenter(pFraw.c,pF),cS=bsSmoothCenter(pSraw.c,pS);
+  if(cls.diag)notes.push("pominięto "+cls.diag+
+    " kadrów diagonalnych przy profilu przód/bok");
+  if(cls.mode==="aspect-fallback")notes.push(
+    "nie udało się pewnie rozdzielić kadrów przód/bok — sprawdź wymiary suwmiarką");
+  smF.waists.forEach(function(w){
+    notes.push("taliowanie z przodu na ok. "+Math.round(w.z*H)+
+      " mm wysokości, szerokość "+Math.round(w.depth*W)+" mm");});
+
+  /* siatka: ~1,2 mm w poziomie, limit łączny wokseli jak buildHull */
+  var cell=opts.cell||1.2;
+  var nx=bsClamp(Math.round(W/cell),16,192),
+      ny=bsClamp(Math.round(D/cell),12,192),
+      nz=bsClamp(Math.round(H/cell),16,224);
+  while(nx*ny*nz>1300000){
+    nx=Math.max(8,Math.round(nx*0.92));ny=Math.max(8,Math.round(ny*0.92));
+    nz=Math.max(8,Math.round(nz*0.92));}
+  var dx=W/nx,dy=D/ny,dz=H/nz;
+  var vox=new Uint8Array(nx*ny*nz),count=0;
+  var minHalf=(opts.minNeckMm||3.5)/2,minNeckUsed=false;
+  var aspect=Math.max(W,D)/Math.max(1,Math.min(W,D));
+  var stadium=(shape==="bottle"&&aspect>=1.7&&!opts.exponent);
+  var expo=opts.exponent||(shape==="box"?4:(shape==="bottle"?2.8:2));
+  for(var k=0;k<nz;k++){
+    var t=(k+0.5)/nz;
+    var fx=bsSample(pF,t),fy=bsSample(pS,t);
+    if(fx<=0.02||fy<=0.02)continue;
+    var a=fx*W/2,b=fy*D/2;
+    if(a<minHalf||b<minHalf)minNeckUsed=true;
+    a=Math.max(a,minHalf);b=Math.max(b,minHalf);
+    var cx=W/2+bsSample(cF,t)*W,cy=D/2+bsSample(cS,t)*D;
+    var y0=Math.max(0,Math.floor((cy-b)/dy)),y1=Math.min(ny-1,Math.ceil((cy+b)/dy));
+    for(var y=y0;y<=y1;y++){
+      var ymm=(y+0.5)*dy,ddy=ymm-cy;
+      if(Math.abs(ddy)>b)continue;
+      var xmax;
+      if(shape==="top"){
+        /* przekrój ze zdjęcia z góry, skalowany osobno fx i fy */
+        var v=ddy/b;
+        for(var x=0;x<nx;x++){
+          var u=((x+0.5)*dx-cx)/a;
+          if(Math.abs(u)>1)continue;
+          var tx=Math.round(tb[0]+(u+1)/2*(tb[2]-tb[0])),
+              ty=Math.round(tb[1]+(v+1)/2*(tb[3]-tb[1]));
+          if(tx>=0&&ty>=0&&tx<top.w&&ty<top.h&&top.data[ty*top.w+tx]){
+            vox[(k*ny+y)*nx+x]=1;count++;}
+        }
+        continue;
+      }else if(stadium){
+        if(a>=b)xmax=(a-b)+Math.sqrt(Math.max(0,b*b-ddy*ddy));
+        else{
+          /* stadium obrócone: boki półokrągłe w osi Y */
+          if(Math.abs(ddy)<=b-a)xmax=a;
+          else{
+            var e=Math.abs(ddy)-(b-a);
+            xmax=Math.sqrt(Math.max(0,a*a-e*e));}
+        }
+      }else{
+        var vv=Math.pow(Math.abs(ddy/b),expo);
+        if(vv>=1)continue;
+        xmax=a*Math.pow(1-vv,1/expo);
+      }
+      var x0=Math.max(0,Math.ceil((cx-xmax)/dx-0.5)),
+          x1=Math.min(nx-1,Math.floor((cx+xmax)/dx-0.5));
+      for(var xx=x0;xx<=x1;xx++){vox[(k*ny+y)*nx+xx]=1;count++;}
+    }
+  }
+  if(minNeckUsed)notes.push("najwęższe miejsce pogrubione do "+
+    (opts.minNeckMm||3.5)+" mm, żeby nie zniknęło w druku");
+  if(!count)throw new Error("Bryła wyszła pusta — sprawdź maski przedmiotu.");
+  return{model:{vox:vox,nx:nx,ny:ny,nz:nz,W:W,D:D,H:H,count:count},
+    dims:[W,D,H],guessed:guessed,notes:notes,
+    profiles:{front:pF,side:pS,frontCenter:cF,sideCenter:cS,
+      frontCount:cls.front.length,sideCount:cls.side.length,
+      diagCount:cls.diag,mode:cls.mode,
+      waistsFront:smF.waists,waistsSide:smS.waists}};
+}
+
+/* ---------- dzielenie na części z czopem/gniazdem ---------- */
+function bsRoundedRect(x,y,a,b){
+  /* punkt w zaokrąglonym prostokącie o półbokach a,b (czop nie obraca
+     się w gnieździe, w odróżnieniu od walca) */
+  var r=Math.min(a,b)*0.5;
+  var qx=Math.max(Math.abs(x)-(a-r),0),qy=Math.max(Math.abs(y)-(b-r),0);
+  return Math.abs(x)<=a&&Math.abs(y)<=b&&qx*qx+qy*qy<=r*r;
+}
+
+/* splitForPlate(model,opts): model {vox,nx,ny,nz,W,D,H}.
+   opts: plate (256), limit (250 — zapas na brim), tenonLength (18),
+   clearance (0,7 na średnicy = 0,35 na stronę, PETG/PLA 0,4 dysza),
+   wall (2,4 — min. ścianka wokół gniazda).
+   Zwraca {split,axis,cuts[],joints[],parts[{model,dims,origin,
+   printHint}],notes[]}. Część z gniazdem drukować gniazdem do góry
+   (printHint), inaczej sufit gniazda mostkuje. */
+function splitForPlate(model,opts){
+  opts=opts||{};
+  var plate=opts.plate||256,limit=opts.limit||(plate-6);
+  var dims=[model.W,model.D,model.H],ns=[model.nx,model.ny,model.nz];
+  var cells=[model.W/model.nx,model.D/model.ny,model.H/model.nz];
+  var axis=0;
+  for(var i=1;i<3;i++)if(dims[i]>dims[axis])axis=i;
+  if(dims[axis]<=limit)
+    return{split:false,axis:axis,cuts:[],joints:[],notes:[],
+      parts:[{model:model,dims:dims.slice(),origin:[0,0,0],
+              printHint:"w całości na płycie"}]};
+  var tenonL=opts.tenonLength||18,clearance=opts.clearance||0.7;
+  var wall=opts.wall||2.4,notes=[];
+  var L=dims[axis],cellA=cells[axis],nA=ns[axis];
+  var others=[0,1,2].filter(function(a){return a!==axis;});
+  function idx(p){return (p[2]*ns[1]+p[1])*ns[0]+p[0];}
+  function filledAt(s,u,v){ /* s warstwa w osi cięcia, u/v pozostałe */
+    var p=[0,0,0];p[axis]=s;p[others[0]]=u;p[others[1]]=v;
+    if(p[0]<0||p[1]<0||p[2]<0||p[0]>=ns[0]||p[1]>=ns[1]||p[2]>=ns[2])return 0;
+    return model.vox[idx(p)];
+  }
+  /* statystyki przekrojów wzdłuż osi cięcia */
+  var secs=[];
+  for(var s=0;s<nA;s++){
+    var cnt=0,su=0,sv=0,uMin=1e9,uMax=-1,vMin=1e9,vMax=-1;
+    for(var v=0;v<ns[others[1]];v++)for(var u=0;u<ns[others[0]];u++)
+      if(filledAt(s,u,v)){cnt++;su+=u;sv+=v;
+        if(u<uMin)uMin=u;if(u>uMax)uMax=u;
+        if(v<vMin)vMin=v;if(v>vMax)vMax=v;}
+    secs.push({count:cnt,
+      cu:cnt?(su/cnt+0.5)*cells[others[0]]:dims[others[0]]/2,
+      cv:cnt?(sv/cnt+0.5)*cells[others[1]]:dims[others[1]]/2,
+      wu:cnt?(uMax-uMin+1)*cells[others[0]]:0,
+      wv:cnt?(vMax-vMin+1)*cells[others[1]]:0});
+  }
+  var aMax=Math.max.apply(null,secs.map(function(x){return x.count;}))||1;
+  /* liczba segmentów: każdy poza ostatnim mieści się z czopem */
+  var nSeg=1;
+  while((nSeg-1)*(limit-tenonL)+limit<L)nSeg++;
+  var cuts=[],prevCutMm=0;
+  for(var seg=1;seg<nSeg;seg++){
+    var ideal=L*seg/nSeg;
+    var loMm=Math.max(prevCutMm+40,L-(nSeg-seg)*limit+ (nSeg-seg>1?tenonL:0));
+    var hiMm=Math.min(prevCutMm+limit-tenonL,
+                      L-40-(nSeg-seg-1)*(limit-tenonL));
+    if(hiMm<loMm){loMm=hiMm=bsClamp(ideal,prevCutMm+10,L-10);}
+    var win=Math.min(45,(hiMm-loMm)/2);
+    var from=Math.max(loMm,ideal-win),to=Math.min(hiMm,ideal+win);
+    var dSlope=Math.max(1,Math.round(10/cellA)),best=null;
+    for(var mm=from;mm<=to;mm+=cellA){
+      var layer=bsClamp(Math.round(mm/cellA),1,nA-1),sec=secs[layer];
+      if(!sec.count)continue;
+      var areaRatio=sec.count/aMax;
+      var slope=Math.abs(secs[Math.min(nA-1,layer+dSlope)].count-
+                         secs[Math.max(0,layer-dSlope)].count)/aMax;
+      /* talia/najwęższy stabilny przekrój wygrywa; ramię (duży slope)
+         i przekrój <30% maks. (słabe połączenie) są karane */
+      var score=areaRatio+2.2*slope+
+        0.25*Math.abs(mm-ideal)/Math.max(1,win)+
+        (areaRatio<0.30?1.5:0)+
+        (Math.min(sec.wu,sec.wv)<16?1.5:0);
+      if(!best||score<best.score)best={layer:layer,mm:layer*cellA,score:score};
+    }
+    if(!best)best={layer:Math.round(ideal/cellA),mm:ideal};
+    cuts.push(best.layer);prevCutMm=best.mm;
+  }
+  /* czop/gniazdo dla każdego cięcia + walidacja ścianki */
+  var joints=cuts.map(function(layer){
+    var sec=secs[Math.max(0,layer-1)];
+    var a=Math.min(sec.wu*0.32,35,sec.wu/2-wall-clearance/2);
+    var b=Math.min(sec.wv*0.32,35,sec.wv/2-wall-clearance/2);
+    a=Math.max(4,a);b=Math.max(4,b);
+    var depthL=tenonL+1.2,ok=false,scale=1;
+    for(var trial=0;trial<4&&!ok;trial++){
+      scale=[1,0.85,0.7,0.55][trial];
+      var ta=a*scale,tb2=b*scale,good=0,total=0;
+      /* podstawa czopa musi stać na materiale przekroju cięcia */
+      for(var gy=-4;gy<=4;gy++)for(var gx=-4;gx<=4;gx++){
+        var px=sec.cu+gx/4*ta,py=sec.cv+gy/4*tb2;
+        if(!bsRoundedRect(px-sec.cu,py-sec.cv,ta,tb2))continue;
+        total++;
+        if(filledAt(layer-1,Math.floor(px/cells[others[0]]),
+                    Math.floor(py/cells[others[1]])))good++;
+      }
+      ok=total>0&&good/total>=0.8;
+      /* pierścień ścianki wokół gniazda musi być w materiale przez
+         całą głębokość gniazda (inaczej przebije ramię/szyjkę) */
+      if(ok){
+        var layers=Math.ceil(depthL/cellA);
+        for(var dl=0;dl<layers&&ok;dl+=2){
+          for(var ang=0;ang<24&&ok;ang++){
+            var th=ang/24*Math.PI*2;
+            var rx=sec.cu+Math.cos(th)*(ta+clearance/2+wall);
+            var ry=sec.cv+Math.sin(th)*(tb2+clearance/2+wall);
+            if(!filledAt(layer+dl,Math.floor(rx/cells[others[0]]),
+                         Math.floor(ry/cells[others[1]])))ok=false;
+          }
+        }
+      }
+    }
+    if(!ok)notes.push("cięcie na "+Math.round(layer*cellA)+
+      " mm: gniazdo może przebić ściankę — sprawdź podgląd części");
+    return{layer:layer,mm:layer*cellA,a:a*scale,b:b*scale,
+           cu:sec.cu,cv:sec.cv,section:[sec.wu,sec.wv]};
+  });
+  /* budowa części */
+  var bounds=[0].concat(cuts,[nA]),parts=[];
+  for(var pi=0;pi<nSeg;pi++){
+    var s0=bounds[pi],s1=bounds[pi+1];
+    var tenonLayers=(pi<nSeg-1)?Math.ceil(tenonL/cellA):0;
+    var pns=ns.slice();pns[axis]=(s1-s0)+tenonLayers;
+    var vox=new Uint8Array(pns[0]*pns[1]*pns[2]),count=0;
+    function pidx(p){return (p[2]*pns[1]+p[1])*pns[0]+p[0];}
+    var p=[0,0,0];
+    for(var ss=s0;ss<s1;ss++)
+      for(var vv=0;vv<ns[others[1]];vv++)
+        for(var uu=0;uu<ns[others[0]];uu++)
+          if(filledAt(ss,uu,vv)){
+            p[axis]=ss-s0;p[others[0]]=uu;p[others[1]]=vv;
+            vox[pidx(p)]=1;count++;}
+    /* czop na końcu części (fazowana końcówka = łatwiejsze włożenie) */
+    if(pi<nSeg-1){
+      var jt=joints[pi];
+      for(var tl=0;tl<tenonLayers;tl++){
+        var zOff=(tl+0.5)*cellA;
+        var taper=zOff>tenonL-3.5?1-0.2*(zOff-(tenonL-3.5))/3.5:1;
+        for(var tv=0;tv<ns[others[1]];tv++)
+          for(var tu=0;tu<ns[others[0]];tu++){
+            var mx=(tu+0.5)*cells[others[0]]-jt.cu,
+                my=(tv+0.5)*cells[others[1]]-jt.cv;
+            if(bsRoundedRect(mx,my,jt.a*taper,jt.b*taper)){
+              p[axis]=(s1-s0)+tl;p[others[0]]=tu;p[others[1]]=tv;
+              if(!vox[pidx(p)]){vox[pidx(p)]=1;count++;}}
+          }
+      }
+    }
+    /* gniazdo na początku części (lejek na wejściu, luz na dnie) */
+    if(pi>0){
+      var js=joints[pi-1];
+      var sockLayers=Math.ceil((tenonL+1.2)/cellA);
+      for(var sl=0;sl<sockLayers&&sl<s1-s0;sl++){
+        var funnel=Math.max(0,(2-(sl+0.5)*cellA))*0.4;
+        var sa=js.a+clearance/2+funnel,sb=js.b+clearance/2+funnel;
+        for(var sv2=0;sv2<ns[others[1]];sv2++)
+          for(var su2=0;su2<ns[others[0]];su2++){
+            var nx2=(su2+0.5)*cells[others[0]]-js.cu,
+                ny2=(sv2+0.5)*cells[others[1]]-js.cv;
+            if(bsRoundedRect(nx2,ny2,sa,sb)){
+              p[axis]=sl;p[others[0]]=su2;p[others[1]]=sv2;
+              if(vox[pidx(p)]){vox[pidx(p)]=0;count--;}}
+          }
+      }
+    }
+    var pdims=dims.slice();pdims[axis]=pns[axis]*cellA;
+    var origin=[0,0,0];origin[axis]=s0*cellA;
+    var partModel={vox:vox,nx:pns[0],ny:pns[1],nz:pns[2],
+      W:pdims[0],D:pdims[1],H:pdims[2],count:count};
+    /* druga oś też >limit: dzielimy rekurencyjnie (uwaga: cięcia
+       dwóch osi mogą przeciąć czop — sprawdzić podgląd) */
+    if(Math.max.apply(null,pdims)>limit&&(opts._depth||0)<2){
+      var sub=splitForPlate(partModel,Object.assign({},opts,
+        {_depth:(opts._depth||0)+1}));
+      sub.parts.forEach(function(sp){
+        sp.origin=sp.origin.map(function(o,ai){return o+origin[ai];});
+        parts.push(sp);});
+      notes.push("model przekracza płytę w dwóch osiach — "+
+        "sprawdź, czy cięcia nie przecinają czopów");
+    }else{
+      parts.push({model:partModel,dims:pdims,origin:origin,
+        printHint:pi===0?"czopem do góry":
+          (pi<nSeg-1?"gniazdem do góry (czop na drugim końcu)":
+                     "gniazdem do góry, brim jeśli podstawa mała")});
+    }
+  }
+  notes.push("model "+Math.round(L)+" mm > płyta "+plate+
+    " mm: podzielony na "+parts.length+" części z czopem "+
+    tenonL+" mm i luzem "+clearance+" mm — sklej czop, sam luz nie trzyma");
+  return{split:true,axis:axis,cuts:joints.map(function(j){return j.mm;}),
+    joints:joints,parts:parts,notes:notes,
+    tenon:{length:tenonL,clearance:clearance,wall:wall}};
+}
+
+if(typeof module!=="undefined")module.exports={
+  buildShape2:buildShape2,splitForPlate:splitForPlate,
+  bsProfileFromMasks:bsProfileFromMasks,bsSmoothProfile:bsSmoothProfile,
+  bsFindWaists:bsFindWaists,bsClassify:bsClassify,bsSample:bsSample,
+  bsRoundedRect:bsRoundedRect};
+
+if(typeof module!=="undefined")module.exports={meshStats:meshStats,qualityReport:qualityReport,reprojectionIoU:reprojectionIoU,orientForPrint:orientForPrint,placeOnPlate:placeOnPlate,smoothTris:smoothTris,decimateTris:decimateTris,repairTris:repairTris,kmeansColors:kmeansColors,zipStore:zipStore,threeMF:threeMF,lightAdvice:lightAdvice,frameQuality:frameQuality,parseSTL:parseSTL,alignFrames:alignFrames,carveHull:carveHull,transformTris:transformTris,printEstimate:printEstimate,segmentMask:segmentMask,maskStats:maskStats,applyBrush:applyBrush,removeComponentAt:removeComponentAt,buildHull:buildHull,surfaceTris:surfaceTris,stlBinary:stlBinary,objText:objText,cropRect:cropRect,maskFromRaw:maskFromRaw,aiPreprocess:aiPreprocess,aiPostprocess:aiPostprocess,maskDescriptor:maskDescriptor,sigDistance:sigDistance,sharpness:sharpness,createAutoState:createAutoState,autoDecide:autoDecide,autoNoteSaved:autoNoteSaved,AI_SIZE:AI_SIZE,majority3d:majority3d,largestComponent:largestComponent,applyTolerance:applyTolerance,measureDistance:measureDistance,sampleTriColorsPure:sampleTriColorsPure,bambu3MF:bambu3MF,makeProjectRecord:makeProjectRecord,validateProjectRecord:validateProjectRecord,weld:weld,unweld:unweld,buildShape:buildShape,shapeHint:shapeHint,flatBottleHint:flatBottleHint,smoothProfile:smoothProfile,profileFromMasks:profileFromMasks,splitDimsForPlate:splitDimsForPlate,buildShape2:buildShape2,splitForPlate:splitForPlate};
