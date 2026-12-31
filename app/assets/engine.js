@@ -523,11 +523,18 @@ function reprojectionIoU(model,masks){
       ref[yy*S+xx]=m.data[py*m.w+px]?1:0;}
     var a=masks.length<3?0:f/masks.length*Math.PI*2;
     var ca=Math.cos(a),sa=Math.sin(a);
-    var silW=Math.abs(model.W*ca)+Math.abs(model.D*sa);
+    var uMin=1e18,uMax=-1e18;
+    for(var i0=0;i0<filled.length;i0+=3){
+      var xr=(filled[i0]+0.5)/model.nx*model.W-model.W/2;
+      var yr=(filled[i0+1]+0.5)/model.ny*model.D-model.D/2;
+      var ur=masks.length<3?xr:xr*ca+yr*sa;
+      if(ur<uMin)uMin=ur;if(ur>uMax)uMax=ur;
+    }
+    var uSpan=Math.max(1e-9,uMax-uMin);
     for(var i=0;i<filled.length;i+=3){
       var xm=(filled[i]+0.5)/model.nx*model.W-model.W/2;
       var ym=(filled[i+1]+0.5)/model.ny*model.D-model.D/2;
-      var u=masks.length<3?(xm+model.W/2)/model.W:(xm*ca+ym*sa)/silW+0.5;
+      var u=((masks.length<3?xm:xm*ca+ym*sa)-uMin)/uSpan;
       // v7.2: v musi być znormalizowane 0..1 (wcześniej indeks warstwy
       // woksela -> projekcja poza siatką -> zgodność zawsze 0%)
       var v=(filled[i+2]+0.5)/model.nz;
@@ -1105,7 +1112,49 @@ function validateProjectRecord(rec){
    budowaniem: tryb zapasowy nie zrobi ze sloika placka, a zdjecie z gory
    daje prawdziwy przekroj (owal, szesciokat). Mediana profilu odrzuca
    pojedyncze zle kadry (palec w kadrze). */
-function buildShape(masks,dims,shape,top){
+function shapeHint(masks){
+  /* v7.17: rozpoznanie walca/kubka z masek: staly profil szerokosci
+     + pojedyncze szersze kadry = uszko. Sluzy do automatycznego
+     ratunku, gdy fotogrametria czarnego/blyszczacego kubka zrobi
+     placek (test 7.16: 140x140x110, 73%). */
+  var asp=[],cols=[],N=48;
+  for(var i=0;i<N;i++)cols.push([]);
+  (masks||[]).forEach(function(m){
+    var b=m.bbox,h=b[3]-b[1]+1,w=b[2]-b[0]+1;
+    if(h<8||w<8)return;
+    asp.push(w/h);
+    for(var i=0;i<N;i++){
+      var y=b[3]-Math.floor((i+0.5)/N*h),a=-1,z=-1;
+      for(var x=b[0];x<=b[2];x++)if(m.data[y*m.w+x]){if(a<0)a=x;z=x;}
+      cols[i].push(a<0?0:(z-a+1)/w);
+    }
+  });
+  if(asp.length<6)return null;
+  function med(v){v=v.slice().sort(function(a,b){return a-b;});return v[v.length>>1];}
+  var medAsp=med(asp),maxAsp=Math.max.apply(null,asp);
+  var prof=cols.map(med),mx=Math.max.apply(null,prof)||1;
+  var cyl=0,rows=0;
+  for(var i=Math.floor(N*0.12);i<N*0.92;i++){rows++;if(prof[i]/mx>0.68)cyl++;}
+  if(medAsp<0.6||medAsp>1.55||cyl/rows<0.72)return null;
+  var sortedAsp=asp.slice().sort(function(a,b){return a-b;});
+  var baseAsp=sortedAsp[Math.floor(sortedAsp.length*0.1)];
+  var wide=asp.filter(function(a){return a>baseAsp*1.12;}).length;
+  var iw=asp.indexOf(maxAsp);
+  if(maxAsp>baseAsp*1.18&&wide>=2)
+    return{shape:"mug",medAsp:medAsp,maxAsp:maxAsp,wide:wide,
+      handleFrac:iw/asp.length};
+  return{shape:"round",medAsp:medAsp,maxAsp:maxAsp,wide:wide};
+}
+function flatBottleHint(dims){
+  /* poprawka Łukasza 2026-12-31: płaska butelka 145x48x320 — szeroka
+     z przodu, wąska z boku, wysoka. Przekrój owalny, nie okrągły
+     ani pudełkowy; buduje się z profilu sylwetek bez OpenCV. */
+  if(!dims||!(dims[0]>0&&dims[1]>0&&dims[2]>0))return null;
+  var W=dims[0],D=dims[1],H=dims[2];
+  if(W/D>=1.8&&H/W>=1.4&&H/D>=3)return{shape:"bottle",ratio:W/D};
+  return null;
+}
+function buildShape(masks,dims,shape,top,opts){
   if(shape==="top"&&!top)throw new Error("Dodaj najpierw zdjęcie z góry.");
   var N=96,cols=[],asp=[];
   for(var i=0;i<N;i++)cols.push([]);
@@ -1126,7 +1175,43 @@ function buildShape(masks,dims,shape,top){
   var guessed=!(W&&H);
   if(!W)W=H?H*r:60;
   if(!H)H=W/r;
-  var tb=top&&top.bbox,D=shape==="round"?W:(dims[1]||(shape==="top"?W*(tb[3]-tb[1]+1)/(tb[2]-tb[0]+1):W));
+  var tb=top&&top.bbox,D=(shape==="round"||shape==="mug")?W:(dims[1]||(shape==="top"?W*(tb[3]-tb[1]+1)/(tb[2]-tb[0]+1):(shape==="bottle"?W*0.35:W)));
+  if(shape==="mug"){
+    /* v7.17 kubek: okragly korpus z profilu sylwetek (mediana odrzuca
+       kadry z uszkiem), pusty srodek, uszko jako petla z boku.
+       W = srednica korpusu (bez uszka), H = wysokosc. */
+    var R=W/2,protr=W*0.38,S=W+protr;
+    var wall=Math.max(3,Math.min(6,W*0.06));
+    var bottom=Math.max(4,Math.min(8,H*0.07));
+    var ang=(opts&&opts.handleAngle)||0;
+    var dirx=Math.cos(ang),diry=Math.sin(ang);
+    var cx=-protr/2*dirx,cy=-protr/2*diry;
+    var cell2=Math.max(S,H)/128;
+    var mx2=Math.max(8,Math.round(S/cell2)),mz2=Math.max(8,Math.round(H/cell2));
+    var vox2=new Uint8Array(mx2*mx2*mz2),count2=0;
+    var tube=Math.max(4,W*0.055),ecx=R+protr*0.35,erx=protr*0.65;
+    var ecz=H*0.55,erz=H*0.27;
+    for(var k2=0;k2<mz2;k2++){
+      var zmm=(k2+0.5)/mz2*H;
+      var f2=p[Math.min(N-1,Math.floor((k2+0.5)/mz2*N))]/mx;
+      if(f2<0.15)continue;
+      var rOut=Math.max(R*f2,wall+2);
+      for(var y2=0;y2<mx2;y2++)for(var x2=0;x2<mx2;x2++){
+        var xm=(x2+0.5)/mx2*S-S/2,ym=(y2+0.5)/mx2*S-S/2;
+        var dx=xm-cx,dy=ym-cy,rr=Math.sqrt(dx*dx+dy*dy);
+        var body=rr<=rOut&&!(zmm>bottom&&rr<rOut-wall);
+        var sAlong=dx*dirx+dy*diry,tAlong=-dx*diry+dy*dirx;
+        var q=Math.sqrt(Math.pow((sAlong-ecx)/erx,2)+
+                        Math.pow((zmm-ecz)/erz,2));
+        var dPlane=Math.abs(q-1)*Math.min(erx,erz);
+        var handle=sAlong>rOut-wall&&
+          Math.sqrt(dPlane*dPlane+tAlong*tAlong)<=tube;
+        if(body||handle){vox2[(k2*mx2+y2)*mx2+x2]=1;count2++;}
+      }
+    }
+    return{model:{vox:vox2,nx:mx2,ny:mx2,nz:mz2,W:S,D:S,H:H,count:count2},
+      dims:[S,S,H],guessed:guessed,bodyDims:[W,W,H]};
+  }
   var cell=Math.max(W,D,H)/128;
   var nx=Math.max(8,Math.round(W/cell)),ny=Math.max(8,Math.round(D/cell)),nz=Math.max(8,Math.round(H/cell));
   var vox=new Uint8Array(nx*ny*nz),count=0;
@@ -1135,10 +1220,10 @@ function buildShape(masks,dims,shape,top){
     if(f<=0)continue;
     for(var y=0;y<ny;y++)for(var x=0;x<nx;x++){
       var u=((x+0.5)/nx*2-1)/f,v=((y+0.5)/ny*2-1)/f;
-      if(shape==="top"?Math.abs(u)<=1&&Math.abs(v)<=1&&top.data[Math.round(tb[1]+(v+1)/2*(tb[3]-tb[1]))*top.w+Math.round(tb[0]+(u+1)/2*(tb[2]-tb[0]))]:shape==="round"?u*u+v*v<=1:Math.abs(u)<=1&&Math.abs(v)<=1){vox[(k*ny+y)*nx+x]=1;count++;}
+      if(shape==="top"?Math.abs(u)<=1&&Math.abs(v)<=1&&top.data[Math.round(tb[1]+(v+1)/2*(tb[3]-tb[1]))*top.w+Math.round(tb[0]+(u+1)/2*(tb[2]-tb[0]))]:(shape==="round"||shape==="bottle")?u*u+v*v<=1:Math.abs(u)<=1&&Math.abs(v)<=1){vox[(k*ny+y)*nx+x]=1;count++;}
     }
   }
   return{model:{vox:vox,nx:nx,ny:ny,nz:nz,W:W,D:D,H:H,count:count},dims:[W,D,H],guessed:guessed};
 }
 
-if(typeof module!=="undefined")module.exports={meshStats:meshStats,qualityReport:qualityReport,reprojectionIoU:reprojectionIoU,orientForPrint:orientForPrint,placeOnPlate:placeOnPlate,smoothTris:smoothTris,decimateTris:decimateTris,repairTris:repairTris,kmeansColors:kmeansColors,zipStore:zipStore,threeMF:threeMF,lightAdvice:lightAdvice,frameQuality:frameQuality,parseSTL:parseSTL,alignFrames:alignFrames,carveHull:carveHull,transformTris:transformTris,printEstimate:printEstimate,segmentMask:segmentMask,buildHull:buildHull,surfaceTris:surfaceTris,stlBinary:stlBinary,objText:objText,cropRect:cropRect,maskFromRaw:maskFromRaw,aiPreprocess:aiPreprocess,aiPostprocess:aiPostprocess,maskDescriptor:maskDescriptor,sigDistance:sigDistance,sharpness:sharpness,createAutoState:createAutoState,autoDecide:autoDecide,autoNoteSaved:autoNoteSaved,AI_SIZE:AI_SIZE,majority3d:majority3d,largestComponent:largestComponent,applyTolerance:applyTolerance,measureDistance:measureDistance,sampleTriColorsPure:sampleTriColorsPure,bambu3MF:bambu3MF,makeProjectRecord:makeProjectRecord,validateProjectRecord:validateProjectRecord,weld:weld,unweld:unweld,buildShape:buildShape};
+if(typeof module!=="undefined")module.exports={meshStats:meshStats,qualityReport:qualityReport,reprojectionIoU:reprojectionIoU,orientForPrint:orientForPrint,placeOnPlate:placeOnPlate,smoothTris:smoothTris,decimateTris:decimateTris,repairTris:repairTris,kmeansColors:kmeansColors,zipStore:zipStore,threeMF:threeMF,lightAdvice:lightAdvice,frameQuality:frameQuality,parseSTL:parseSTL,alignFrames:alignFrames,carveHull:carveHull,transformTris:transformTris,printEstimate:printEstimate,segmentMask:segmentMask,buildHull:buildHull,surfaceTris:surfaceTris,stlBinary:stlBinary,objText:objText,cropRect:cropRect,maskFromRaw:maskFromRaw,aiPreprocess:aiPreprocess,aiPostprocess:aiPostprocess,maskDescriptor:maskDescriptor,sigDistance:sigDistance,sharpness:sharpness,createAutoState:createAutoState,autoDecide:autoDecide,autoNoteSaved:autoNoteSaved,AI_SIZE:AI_SIZE,majority3d:majority3d,largestComponent:largestComponent,applyTolerance:applyTolerance,measureDistance:measureDistance,sampleTriColorsPure:sampleTriColorsPure,bambu3MF:bambu3MF,makeProjectRecord:makeProjectRecord,validateProjectRecord:validateProjectRecord,weld:weld,unweld:unweld,buildShape:buildShape,shapeHint:shapeHint,flatBottleHint:flatBottleHint};
