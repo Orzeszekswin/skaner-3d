@@ -210,7 +210,7 @@ function cleanMask(mask,w,h){
     for(var dy=-1;dy<=1;dy++)for(var dx=-1;dx<=1;dx++){
       var nx=x+dx,ny=y+dy;
       if(nx>=0&&ny>=0&&nx<w&&ny<h&&mask[ny*w+nx])n++;}
-    out[y*w+x]=n>=5?1:0;
+    out[y*w+x]=n>=4?1:0;
   }
   // dziury: flood od brzegu przez zera; zera nieosiagniete = dziury -> wypelnij
   var reach=new Uint8Array(w*h),q=[];
@@ -223,7 +223,7 @@ function cleanMask(mask,w,h){
       if(!out[ni]&&!reach[ni]){reach[ni]=1;q.push(ni);}}}
   // wypelniaj tylko MALE dziury (odblask/bledy maski); duza dziura to
   // prawdziwy otwor przedmiotu (ucho kubka, uchwyt) i ma zostac
-  var holeSeen=new Uint8Array(w*h),holeMax=Math.max(60,0.02*w*h);
+  var holeSeen=new Uint8Array(w*h),holeMax=Math.max(40,0.004*w*h);
   for(var hi=0;hi<w*h;hi++){
     if(out[hi]||reach[hi]||holeSeen[hi])continue;
     var hstack=[hi],hcomp=[];holeSeen[hi]=1;
@@ -270,7 +270,7 @@ function majority3d(vox,nx,ny,nz){
   for(var z3=0;z3<nz;z3++)for(var y3=0;y3<ny;y3++)for(var x3=0;x3<nx;x3++){
     var i3=(z3*ny+y3)*nx+x3,n3=b[i3];
     if(z3>0)n3+=b[i3-plane];if(z3<nz-1)n3+=b[i3+plane];
-    out[i3]=n3>=14?1:0;}
+    out[i3]=n3>=11?1:0;}
   return out;
 }
 function largestComponent(vox,nx,ny,nz){
@@ -297,15 +297,15 @@ function largestComponent(vox,nx,ny,nz){
 
 function buildHull(masks,W,D,H,opts){ opts=opts||{};
   if(!masks.length)throw new Error("Brak kadrów.");
-  var cell=Math.max(W,D,H)/(opts.grid||96);
+  var cell=Math.max(W,D,H)/(opts.grid||144);
   var nx=Math.max(4,Math.round(W/cell)),ny=Math.max(4,Math.round(D/cell)),
       nz=Math.max(4,Math.round(H/cell));
-  while(nx*ny*nz>650000){nx=Math.round(nx*0.92);ny=Math.round(ny*0.92);
+  while(nx*ny*nz>1300000){nx=Math.round(nx*0.92);ny=Math.round(ny*0.92);
     nz=Math.round(nz*0.92);}
   var vox=new Uint8Array(nx*ny*nz);
   var weights=opts.weights||masks.map(function(){return 1;});
   var wSum=weights.reduce(function(a,b){return a+b;},0);
-  var need=masks.length<3?wSum:wSum*(opts.vote===undefined?0.82:opts.vote);
+  var need=masks.length<3?wSum:wSum*(opts.vote===undefined?0.90:opts.vote);
   // prekomputacja kątów i bboxów (bez trygonometrii w pętli wokselowej)
   var views=masks.map(function(m,f){
     var a=masks.length<3?0:f/masks.length*Math.PI*2;
@@ -342,7 +342,7 @@ function buildHull(masks,W,D,H,opts){ opts=opts||{};
     }
     if(opts.onSlice)opts.onSlice(z,nz);
   }
-  vox=majority3d(majority3d(vox,nx,ny,nz),nx,ny,nz);
+  vox=majority3d(vox,nx,ny,nz);
   var lc=largestComponent(vox,nx,ny,nz);
   if(lc.count<10)throw new Error("Bryła wyszła pusta — sprawdź podgląd maski: zielony ma być tylko przedmiot. Popraw tło (biała kartka), światło i czułość.");
   return{vox:lc.vox,nx:nx,ny:ny,nz:nz,W:W,D:D,H:H,count:lc.count};
@@ -1099,4 +1099,46 @@ function validateProjectRecord(rec){
 }
 
 
-if(typeof module!=="undefined")module.exports={meshStats:meshStats,qualityReport:qualityReport,reprojectionIoU:reprojectionIoU,orientForPrint:orientForPrint,placeOnPlate:placeOnPlate,smoothTris:smoothTris,decimateTris:decimateTris,repairTris:repairTris,kmeansColors:kmeansColors,zipStore:zipStore,threeMF:threeMF,lightAdvice:lightAdvice,frameQuality:frameQuality,parseSTL:parseSTL,alignFrames:alignFrames,carveHull:carveHull,transformTris:transformTris,printEstimate:printEstimate,segmentMask:segmentMask,buildHull:buildHull,surfaceTris:surfaceTris,stlBinary:stlBinary,objText:objText,cropRect:cropRect,maskFromRaw:maskFromRaw,aiPreprocess:aiPreprocess,aiPostprocess:aiPostprocess,maskDescriptor:maskDescriptor,sigDistance:sigDistance,sharpness:sharpness,createAutoState:createAutoState,autoDecide:autoDecide,autoNoteSaved:autoNoteSaved,AI_SIZE:AI_SIZE,majority3d:majority3d,largestComponent:largestComponent,applyTolerance:applyTolerance,measureDistance:measureDistance,sampleTriColorsPure:sampleTriColorsPure,bambu3MF:bambu3MF,makeProjectRecord:makeProjectRecord,validateProjectRecord:validateProjectRecord,weld:weld,unweld:unweld};
+
+/* 7.15/7.16: bryla z wybranego ksztaltu (okragly / pudelkowy / wg zdjecia
+   z gory) z mediany profilu szerokosci sylwetek. Wybor ksztaltu przed
+   budowaniem: tryb zapasowy nie zrobi ze sloika placka, a zdjecie z gory
+   daje prawdziwy przekroj (owal, szesciokat). Mediana profilu odrzuca
+   pojedyncze zle kadry (palec w kadrze). */
+function buildShape(masks,dims,shape,top){
+  if(shape==="top"&&!top)throw new Error("Dodaj najpierw zdjęcie z góry.");
+  var N=96,cols=[],asp=[];
+  for(var i=0;i<N;i++)cols.push([]);
+  masks.forEach(function(m){
+    var b=m.bbox,h=b[3]-b[1]+1,w=b[2]-b[0]+1;
+    if(h<8||w<8)return;
+    asp.push(w/h);
+    for(var i=0;i<N;i++){
+      var y=b[3]-Math.floor((i+0.5)/N*h),a=-1,z=-1;
+      for(var x=b[0];x<=b[2];x++)if(m.data[y*m.w+x]){if(a<0)a=x;z=x;}
+      cols[i].push(a<0?0:(z-a+1)/w);
+    }
+  });
+  if(!asp.length)throw new Error("Brak czytelnych masek przedmiotu.");
+  function med(v){v=v.slice().sort(function(a,b){return a-b;});return v[v.length>>1];}
+  var p=cols.map(med),mx=Math.max.apply(null,p)||1,r=med(asp);
+  var W=dims[0]||dims[1],H=dims[2];
+  var guessed=!(W&&H);
+  if(!W)W=H?H*r:60;
+  if(!H)H=W/r;
+  var tb=top&&top.bbox,D=shape==="round"?W:(dims[1]||(shape==="top"?W*(tb[3]-tb[1]+1)/(tb[2]-tb[0]+1):W));
+  var cell=Math.max(W,D,H)/128;
+  var nx=Math.max(8,Math.round(W/cell)),ny=Math.max(8,Math.round(D/cell)),nz=Math.max(8,Math.round(H/cell));
+  var vox=new Uint8Array(nx*ny*nz),count=0;
+  for(var k=0;k<nz;k++){
+    var f=p[Math.min(N-1,Math.floor((k+0.5)/nz*N))]/mx;
+    if(f<=0)continue;
+    for(var y=0;y<ny;y++)for(var x=0;x<nx;x++){
+      var u=((x+0.5)/nx*2-1)/f,v=((y+0.5)/ny*2-1)/f;
+      if(shape==="top"?Math.abs(u)<=1&&Math.abs(v)<=1&&top.data[Math.round(tb[1]+(v+1)/2*(tb[3]-tb[1]))*top.w+Math.round(tb[0]+(u+1)/2*(tb[2]-tb[0]))]:shape==="round"?u*u+v*v<=1:Math.abs(u)<=1&&Math.abs(v)<=1){vox[(k*ny+y)*nx+x]=1;count++;}
+    }
+  }
+  return{model:{vox:vox,nx:nx,ny:ny,nz:nz,W:W,D:D,H:H,count:count},dims:[W,D,H],guessed:guessed};
+}
+
+if(typeof module!=="undefined")module.exports={meshStats:meshStats,qualityReport:qualityReport,reprojectionIoU:reprojectionIoU,orientForPrint:orientForPrint,placeOnPlate:placeOnPlate,smoothTris:smoothTris,decimateTris:decimateTris,repairTris:repairTris,kmeansColors:kmeansColors,zipStore:zipStore,threeMF:threeMF,lightAdvice:lightAdvice,frameQuality:frameQuality,parseSTL:parseSTL,alignFrames:alignFrames,carveHull:carveHull,transformTris:transformTris,printEstimate:printEstimate,segmentMask:segmentMask,buildHull:buildHull,surfaceTris:surfaceTris,stlBinary:stlBinary,objText:objText,cropRect:cropRect,maskFromRaw:maskFromRaw,aiPreprocess:aiPreprocess,aiPostprocess:aiPostprocess,maskDescriptor:maskDescriptor,sigDistance:sigDistance,sharpness:sharpness,createAutoState:createAutoState,autoDecide:autoDecide,autoNoteSaved:autoNoteSaved,AI_SIZE:AI_SIZE,majority3d:majority3d,largestComponent:largestComponent,applyTolerance:applyTolerance,measureDistance:measureDistance,sampleTriColorsPure:sampleTriColorsPure,bambu3MF:bambu3MF,makeProjectRecord:makeProjectRecord,validateProjectRecord:validateProjectRecord,weld:weld,unweld:unweld,buildShape:buildShape};
