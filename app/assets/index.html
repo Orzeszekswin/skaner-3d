@@ -173,7 +173,7 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 <label><input type="checkbox" id="invert" onchange="updateMaskPreview()"> Odwróć (przedmiot jaśniejszy od tła / odwrotnie)</label>
 <label>Kształt przedmiotu:</label>
 <select id="shapeSel"><option value="">dowolny (fotogrametria)</option><option value="round">okrągły (słoik, butelka, przyprawnik)</option><option value="mug">kubek / filiżanka z uszkiem</option><option value="bottle">płaska butelka / owalna (szeroka, wąska z boku)</option><option value="box">pudełkowy (prostokątny)</option><option value="top">wg zdjęcia z góry (owal, sześciokąt…)</option></select>
-<label>Zdjęcie z góry (tylko dla ostatniej opcji):</label>
+<button class="alt" onclick="downloadMarkerMat()">🖨️ Pobierz matę z markerami do wydruku (A4)</button><p class="small">Postaw przedmiot na macie — skala i kąty zdjęć dokładniejsze.</p><label>Zdjęcie z góry (tylko dla ostatniej opcji):</label>
 <input type="file" id="topFile" accept="image/*" onchange="loadTop(this)">
 <p class="small" id="topInfo"></p>
 <button class="big" id="buildPhotoBtn" onclick="buildPhoto()">🧊 Zbuduj model — fotogrametria (łączy zdjęcia sama)</button>
@@ -266,7 +266,7 @@ Wskazówki: matowe przedmioty skanują się najlepiej; błyszczące, przezroczys
 <script src="engine.js"></script>
 <script src="update-logic.js"></script>
 <script>
-const APP_VERSION="7.18.0";
+const APP_VERSION="7.19.0";
 var BUILD_WORKER_SRC=null;/*__WORKER_SRC__*/
 const MANIFEST_URL="https://orzeszekswin.github.io/skaner-3d/manifest.json";
 const TEST_MANIFEST_URL="https://orzeszekswin.github.io/skaner-3d/test/manifest.json";
@@ -582,6 +582,24 @@ function initUI(){
   drawPreview();drawOverlay();drawRing();initAI();refreshLibrary();refreshProjects();drawPlate();
 }
 
+
+function downloadMarkerMat(){
+  var c=document.createElement("canvas");c.width=1240;c.height=1754;
+  var x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);
+  x.fillStyle="#000";x.font="bold 42px sans-serif";x.fillText("MaD3D Skaner — mata A4, druk 100%",70,70);
+  x.font="30px sans-serif";x.fillText("Przedmiot na środku. Moneta 5 zł obok. Nie skaluj wydruku.",70,115);
+  function marker(cx,cy,id){
+    var s=150;x.fillStyle="#000";x.fillRect(cx-s/2,cy-s/2,s,s);
+    x.fillStyle="#fff";x.fillRect(cx-s/2+22,cy-s/2+22,s-44,s-44);
+    x.fillStyle="#000";
+    for(var i=0;i<9;i++){if((id>>i)&1)x.fillRect(cx-45+(i%3)*32,cy-45+Math.floor(i/3)*32,26,26);}
+  }
+  marker(180,260,0x155);marker(1060,260,0x12a);marker(180,1560,0x0a5);marker(1060,1560,0x1c3);
+  x.strokeStyle="#000";x.lineWidth=4;x.beginPath();x.arc(620,910,300,0,7);x.stroke();
+  x.beginPath();x.moveTo(620,560);x.lineTo(620,1260);x.moveTo(270,910);x.lineTo(970,910);x.stroke();
+  x.font="28px sans-serif";x.fillText("środek",575,900);
+  var a=document.createElement("a");a.download="mata-skaner-mad3d.png";a.href=c.toDataURL("image/png");a.click();
+}
 function build(dimsOverride){
   if(building)return;
   if(!frames.length){say("⚠ Najpierw dodaj kadry (auto-skan, kamera, film albo zdjęcia).");return;}
