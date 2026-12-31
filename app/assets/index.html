@@ -172,7 +172,7 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 <input type="range" id="thr" min="15" max="160" value="60" oninput="thrVal.textContent=this.value;updateMaskPreview()">
 <label><input type="checkbox" id="invert" onchange="updateMaskPreview()"> Odwróć (przedmiot jaśniejszy od tła / odwrotnie)</label>
 <label>Kształt przedmiotu:</label>
-<select id="shapeSel"><option value="">dowolny (fotogrametria)</option><option value="round">okrągły (słoik, butelka, przyprawnik)</option><option value="mug">kubek / filiżanka z uszkiem</option><option value="bottle">płaska butelka / owalna (szeroka, wąska z boku)</option><option value="box">pudełkowy (prostokątny)</option><option value="top">wg zdjęcia z góry (owal, sześciokąt…)</option></select>
+<select id="shapeSel"><option value="">dowolny (fotogrametria)</option><option value="round">okrągły (słoik, butelka, przyprawnik)</option><option value="mug">kubek / filiżanka z uszkiem</option><option value="bottle">płaska butelka / owalna (szeroka, wąska z boku)</option><option value="doll">lalka / figurka (głowa, ręce, nogi)</option><option value="box">pudełkowy (prostokątny)</option><option value="top">wg zdjęcia z góry (owal, sześciokąt…)</option></select>
 <button class="alt" onclick="downloadMarkerMat()">🖨️ Pobierz matę z markerami do wydruku (A4)</button><p class="small">Postaw przedmiot na macie — skala i kąty zdjęć dokładniejsze.</p><label>Zdjęcie z góry (tylko dla ostatniej opcji):</label>
 <input type="file" id="topFile" accept="image/*" onchange="loadTop(this)">
 <p class="small" id="topInfo"></p>
@@ -239,7 +239,7 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 
 <section><h2>7. Zapis do druku</h2>
 <button class="big" onclick="exportSTL()">⬇ Zapisz STL (Pobrane/Skaner3D)</button>
-<button class="big" onclick="exportBambu3MF()">⬇ 3MF pod Bambu Studio (model na środku płyty P2S)</button>
+<button onclick="exportSplit()">✂️ Potnij do druku (części na P2S)</button><button class="big" onclick="exportBambu3MF()">⬇ 3MF pod Bambu Studio (model na środku płyty P2S)</button>
 <button onclick="exportOBJ()">Zapisz OBJ</button>
 <button onclick="exportZIP()">⬇ Pakiet ZIP (STL+OBJ+notatka)</button>
 <p class="small">STL otwierasz w Bambu Studio. Sprawdź wymiary, ustaw podpory i drukuj prototyp — część funkcjonalną zawsze przymierz przed uznaniem za gotową.</p>
@@ -266,7 +266,7 @@ Wskazówki: matowe przedmioty skanują się najlepiej; błyszczące, przezroczys
 <script src="engine.js"></script>
 <script src="update-logic.js"></script>
 <script>
-const APP_VERSION="7.19.0";
+const APP_VERSION="7.20.0";
 var BUILD_WORKER_SRC=null;/*__WORKER_SRC__*/
 const MANIFEST_URL="https://orzeszekswin.github.io/skaner-3d/manifest.json";
 const TEST_MANIFEST_URL="https://orzeszekswin.github.io/skaner-3d/test/manifest.json";
@@ -847,6 +847,11 @@ function loadTop(inp){
   img.src=URL.createObjectURL(f);
 }
 function shapeResult(ms,idx,shape,dimsOverride,dimSourceOverride){
+  if(shape==="doll"){
+    var dd=dimsOverride||currentDims(),W=dd[0]||60,D=dd[1]||W*0.6,H=dd[2]||W*2;
+    var model=buildHull(ms,W,D,H,{grid:192,maxVox:4000000,vote:0.82,keepParts:true});
+    return {model:model,dims:[W,D,H],keptIndices:idx,tips:["lalka/figurka: drobna siatka, części zachowane, obracaj powoli dookoła i z góry"],dimSource:dimSourceOverride||"suwmiarka"};
+  }
   var hint=(typeof shapeHint==="function")?shapeHint(ms):null;
   var sh=buildShape(ms,dimsOverride||currentDims().map(function(v){return v>0?v:0;}),
     shape,topMask,{handleAngle:hint&&hint.handleFrac!==undefined?
@@ -1779,6 +1784,22 @@ function applyCarTolerance(){
     "Nowe wymiary: "+s.bbox.map(function(v){return v.toFixed(1);}).join("×")+
     " mm. Wydrukuj prototyp, przymierz w aucie i dopiero poprawiaj. "+
     "Części nośnych/hamulcowych nie drukuj z PLA/PETG.");
+}
+
+function exportSplit(){
+  if(!tris){say("Najpierw zbuduj model.");return;}
+  var maxZ=0;tris.forEach(function(t){t.forEach(function(v){if(v[2]>maxZ)maxZ=v[2];});});
+  var step=220,parts=Math.max(1,Math.ceil(maxZ/step));
+  for(var i=0;i<parts;i++){
+    var z0=i*step,z1=Math.min(maxZ,(i+1)*step),out=[];
+    tris.forEach(function(t){
+      var cz=(t[0][2]+t[1][2]+t[2][2])/3;
+      if(cz>=z0&&cz<z1||(i===parts-1&&cz===maxZ))
+        out.push(t.map(function(v){return [v[0],v[1],v[2]-z0];}));
+    });
+    if(out.length)save("skan-czesc-"+(i+1)+"-z-"+parts+".stl",stlBinary(out),"model/stl");
+  }
+  say("Pocięto na "+parts+" części do druku. Sklej po wydruku.");
 }
 function exportBambu3MF(){
   if(!needModel())return;
