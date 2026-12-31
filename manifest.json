@@ -1,7 +1,7 @@
 {
-  "version": "7.16.0",
-  "url": "https://orzeszekswin.github.io/skaner-3d/skaner-v7.16.0.html",
-  "sha256": "2962230a79a6db042ffaf56eb38b0266b406ec4dcbfea367bbb757e85faa9c95",
-  "size": 447980,
-  "notes": "Skaner 3D MaD3D 7.16.0: aktualizacje w aplikacji z GitHuba."
+  "version": "7.16.1",
+  "url": "https://orzeszekswin.github.io/skaner-3d/skaner-v7.16.1.html",
+  "sha256": "dd2bbc8b79980715a90171af14ceda1ddd225a2cc2106c60cc9774248ae0dea1",
+  "size": 449681,
+  "notes": "Skaner 3D MaD3D 7.16.1: kanal testowy wlasciciela (wersje testowe tylko dla klucza OWNER)."
 }
