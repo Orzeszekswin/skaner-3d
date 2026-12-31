@@ -157,8 +157,35 @@ function fakeIdb() {
   await media2.del('z1');
   assert.strictEqual(await media2.get('z1'), undefined);
 
+
+  // 8) automat po wlaczeniu: cicho gdy aktualna/brak sieci, sam pobiera
+  //    nowsza, a paczke po padnietym starcie pomija (bez petli restartow)
+  const autoToasts = [];
+  const mkAuto = (fetchFn, ver) => U.createSkanerUpdater({
+    fetch: fetchFn, store, storage, toast: t => autoToasts.push(t),
+    saveState: () => {}, launch: () => {}, currentVersion: ver || '7.4.0',
+    manifestUrl: () => 'https://x/manifest.json', subtle: crypto.webcrypto.subtle
+  });
+  let r = await mkAuto(async () => ({ ok: true, json: async () => ({ version: '7.4.0', url: 'x' }) }))
+    .checkUpdate({ auto: true });
+  assert.strictEqual(r.status, 'current');
+  r = await mkAuto(async () => { throw new Error('offline'); }).checkUpdate({ auto: true });
+  assert.strictEqual(r.status, 'error');
+  assert.strictEqual(autoToasts.length, 0, 'automat ma byc cicho: ' + autoToasts);
+  storage.setItem(U.SKANER_FAILED_KEY, '7.5.0');
+  let pkgFetched = false;
+  r = await mkAuto(async u => u.endsWith('manifest.json')
+    ? { ok: true, json: async () => man120 }
+    : (pkgFetched = true, { ok: true, text: async () => pkg120 }))
+    .checkUpdate({ auto: true });
+  assert.strictEqual(r.status, 'skipped-failed', JSON.stringify(r));
+  assert.strictEqual(pkgFetched, false, 'padnieta paczka nie moze wracac');
+  storage.removeItem(U.SKANER_FAILED_KEY);
+  r = await mkAuto(fetchStub).checkUpdate({ auto: true });
+  assert.strictEqual(r.status, 'updated', 'automat sam instaluje nowsza: ' + JSON.stringify(r));
+
   console.log('OK: cala sciezka aktualizacji 7.4.0 -> 7.5.0 (manifest, pobranie,');
   console.log('walidacja, sha256, IndexedDB, restart shella, init kasuje flage),');
   console.log('fallback po padnietym starcie, odrzucenie uszkodzonej paczki,');
-  console.log('media trwale w IndexedDB.');
+  console.log('media trwale w IndexedDB, automat po wlaczeniu cichy i bez petli.');
 })().catch(e => { console.error('FAIL', e); process.exit(1); });
