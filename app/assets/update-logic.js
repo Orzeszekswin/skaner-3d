@@ -8,6 +8,7 @@ const SKANER_UPDATE_DB="skaner-updates";
 const SKANER_MEDIA_DB="skaner-media";
 const SKANER_BOOTING_KEY="skaner-update-booting";
 const SKANER_NOTE_KEY="skaner-update-note";
+const SKANER_FAILED_KEY="skaner-update-failed-version";
 
 function versionNewer(a,b){
  const pa=String(a||"").split(".").map(x=>parseInt(x,10)||0);
@@ -93,21 +94,29 @@ async function sha256Hex(text,subtle){
 /* Fabryka aktualizatora. deps: {fetch, store, storage, toast, saveState,
    launch(pkg), currentVersion, manifestUrl, subtle} */
 function createSkanerUpdater(deps){
- async function checkUpdate(){
+ async function checkUpdate(opts){
+  const auto=!!(opts&&opts.auto);
+  const sayToast=function(m){if(!auto)deps.toast(m);};
   const url=(deps.manifestUrl()||"").trim();
   if(!url){deps.toast("Brak serwera aktualizacji — działa wersja wbudowana "+deps.currentVersion);
    return{status:"no-server",version:deps.currentVersion};}
   let man;
   try{
-   deps.toast("Sprawdzam aktualizacje…");
+   sayToast("Sprawdzam aktualizacje…");
    const res=await deps.fetch(url,{cache:"no-store"});
    if(!res.ok)throw new Error("manifest HTTP "+res.status);
    man=await res.json();
-  }catch(e){deps.toast("Nie udało się sprawdzić aktualizacji (brak sieci?) — działa wersja "+deps.currentVersion);
+  }catch(e){sayToast("Nie udało się sprawdzić aktualizacji (brak sieci?) — działa wersja "+deps.currentVersion);
    return{status:"error",stage:"manifest",error:String(e&&e.message||e)};}
   if(!man||!man.version||!man.url||!versionNewer(man.version,deps.currentVersion)){
-   deps.toast("Masz najnowszą wersję Skanera "+deps.currentVersion+" ✔");
+   sayToast("Masz najnowszą wersję Skanera "+deps.currentVersion+" ✔");
    return{status:"current",version:deps.currentVersion};}
+  /* Paczka, ktora raz nie wystartowala, nie moze wracac w kolko przy
+     kazdym wlaczeniu (petla restartow). Czekamy na nastepna wersje. */
+  let failedVersion=null;
+  try{failedVersion=deps.storage.getItem(SKANER_FAILED_KEY);}catch(e){}
+  if(auto&&failedVersion&&failedVersion===man.version)
+   return{status:"skipped-failed",version:man.version};
   let pkg;
   try{
    deps.toast("Pobieram aktualizację "+man.version+"…");
@@ -154,5 +163,5 @@ function createSkanerUpdater(deps){
 if(typeof module!=="undefined"&&module.exports){
  module.exports={versionNewer,validateUpdatePackage,decideBoot,makeIdbStore,
   skanerUpdateStore,skanerMediaStore,createSkanerUpdater,sha256Hex,
-  SKANER_BOOTING_KEY,SKANER_NOTE_KEY};
+  SKANER_BOOTING_KEY,SKANER_NOTE_KEY,SKANER_FAILED_KEY};
 }
