@@ -1,2 +1,49 @@
-# skaner-3d
-Skaner 3D MaD3D - fotogrametria telefonem, aktualizacje w aplikacji
+# Skaner 3D MaD3D
+
+Własna aplikacja Łukasza (MaD3D) do skanowania 3D telefonem: fotogrametria
+offline (OpenCV ORB + sylwetki AI), obiekt na ścianie, skala z monety,
+eksport STL/OBJ/3MF pod Bambu Lab P2S.
+
+## Aktualizacje w aplikacji
+
+Jak w Muszce i Rzutniku: APK zawiera shell startowy i wersję wbudowaną.
+Nowsza wersja to jeden lekki plik HTML (`skaner-v<wersja>.html`, ok. 230 KB)
+serwowany z GitHub Pages tego repo; aplikacja sprawdza `manifest.json`,
+pobiera paczkę, weryfikuje rozmiar i SHA-256, zapisuje ją w IndexedDB
+i po restarcie uruchamia z shella (iframe z dostępem do kamery).
+Ciężkie assety (OpenCV, WASM, model AI u2netp — ok. 26 MB) zostają w APK
+i paczka ładuje je względnie z `/assets/`, więc aktualizacja jest lekka.
+Biblioteka skanów (IndexedDB) zostaje bez zmian. Uszkodzona paczka albo
+nieudany start = automatyczny powrót do wersji wbudowanej.
+
+Manifest: https://orzeszekswin.github.io/skaner-3d/manifest.json
+
+W aplikacji: przycisk „🔄 Sprawdź aktualizacje” u góry. Po starcie
+aplikacja sama tylko informuje o nowej wersji, instalacja na przycisk.
+
+## Budowanie
+
+Wymaga JDK 17 i Android SDK build-tools (układ katalogów jak w `build.sh`:
+`../jdk-17...`, `../sdk/`, `../debug.keystore`; ciężkie assety bierze
+z `../app/assets/`).
+
+```sh
+python3 update/build-package.py   # dist/ paczka+manifest, build-assets/ shell+app+ciężkie
+bash build.sh                     # APK w build/skaner-3d.apk
+node test-update.js               # test całej ścieżki aktualizacji
+```
+
+Nowa wersja: podbij `APP_VERSION` w `app/assets/index.html`, zbuduj
+paczkę, wgraj `skaner-v<wersja>.html` i `manifest.json` do repo.
+Aplikacje u użytkowników zaktualizują się same z przycisku aktualizacji —
+nowy APK tylko, gdy zmienią się ciężkie assety albo kod Androida.
+
+## Układ
+
+- `app/assets/index.html` — źródło aplikacji (UI + logika)
+- `app/assets/photo.js`, `app/assets/engine.js` — fotogrametria i silnik bryły
+- `app/assets/update-logic.js` — aktualizator, walidacja paczki, IndexedDB
+- `app/assets/shell.html` — szablon shella startowego APK
+- `app/src/pl/mad3d/skaner/MainActivity.java` — WebView + mostek Androida
+- `update/build-package.py` — budowa paczki, manifestu i assetów APK
+- `manifest.json`, `skaner-v<wersja>.html` — hosting aktualizacji (GitHub Pages)
