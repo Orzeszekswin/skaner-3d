@@ -50,13 +50,19 @@ nowy APK tylko, gdy zmienią się ciężkie assety albo kod Androida.
 
 ## Aktywacja i licencja
 
-Od wersji 7.6.0 aplikacja wymaga klucza aktywacji (w kodzie są tylko
-skróty SHA-256 kluczy, nie same klucze). Klucz właściciela jest
-bezterminowy. Klucze tygodniowe, do udostępniania innym osobom, są
-ważne tylko od poniedziałku do niedzieli danego tygodnia — po tygodniu
-aplikacja sama je odrzuca i prosi o nowy klucz, więc udostępniony
-klucz nie działa wiecznie. Lista kluczy tygodniowych jest prywatna
-i nie trafia do repozytorium.
+Od wersji 7.7.0 klucz aktywacji jest przypisany do numeru instalacji
+kupującego, który aplikacja pokazuje na ekranie aktywacji
+(`INST-XXXX-XXXX`). Kupujący wysyła ten numer właścicielowi, a klucz
+jest podpisem ECDSA P-256 pod numer instalacji i tydzień ważności —
+w aplikacji jest tylko klucz publiczny, więc klucza nie da się
+wygenerować z kodu aplikacji, a klucz z innej instalacji nie zadziała.
+Klucz kupującego jest ważny tylko od poniedziałku do niedzieli danego
+tygodnia i co tydzień wymaga odnowienia. Klucz właściciela jest
+bezterminowy, ale też przypisany do jego instalacji. Wcześniejsze
+wspólne klucze z wersji 7.6.0 są unieważnione.
+
+Generator kluczy i prywatny klucz podpisu są prywatne i nie trafiają
+do repozytorium.
 
 Licencja: `LICENSE.md` — © 2026 Łukasz / MaD3D, wszelkie prawa
 zastrzeżone, zakaz kopiowania i rozpowszechniania bez pisemnej zgody
