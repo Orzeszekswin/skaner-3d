@@ -41,6 +41,18 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 #instNumber{font-size:30px;font-weight:bold;letter-spacing:2px;background:#0d1119;border:2px dashed #ffd23f;border-radius:12px;padding:14px;text-align:center;color:#ffd23f}
 #activationError{color:#ff7b72;font-weight:bold;min-height:24px}
 
+
+#liveHud{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+.chip{background:rgba(10,14,22,.82);border:2px solid #39465e;border-radius:999px;padding:5px 10px;font-size:14px;font-weight:bold}
+.chip.ok{border-color:#18a058}.chip.warn{border-color:#ffd23f;color:#ffd23f}.chip.bad{border-color:#ff7b72;color:#ff7b72}
+#liveThumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.thumbwrap{position:relative;width:64px}
+.thumbwrap canvas{width:64px;height:64px;object-fit:cover;border-radius:8px;border:3px solid #2f7df6;display:block}
+.thumbwrap.warn canvas{border-color:#ffd23f}.thumbwrap.bad canvas{border-color:#ff7b72}
+.thumbwrap .badge{position:absolute;left:2px;top:2px;background:rgba(0,0,0,.75);border-radius:6px;padding:1px 5px;font-size:12px;font-weight:bold}
+.thumbwrap .del{position:absolute;right:-4px;top:-8px;width:28px;height:28px;padding:0;border-radius:50%;background:#b3261e;font-size:15px;line-height:28px}
+#novaRelayBar{display:none;background:#241b45;border:2px solid #7c5cff;border-radius:12px;padding:12px;margin:10px 0;font-size:16px;line-height:1.5}
+#novaJobs{margin-top:8px;line-height:1.55}
 </style></head><body>
 <header><h1>✨ Skaner 3D MaD3D</h1><p>Skanuj telefonem → model → STL pod Bambu P2S · wersja <span id="verLab">7.12.1</span> · fotogrametria offline — skanuje wszystko: przedmioty, części i obiekty na ścianie</p></header>
 <div id="wizHead" style="display:none;margin:12px;padding:16px;background:#24334d;border-radius:14px">
@@ -48,6 +60,7 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 <div id="wizStepTitle" style="font-size:24px;font-weight:bold;margin:4px 0"></div>
 <div id="wizStepHint" style="font-size:17px;line-height:1.45"></div></div>
 <div id="homeScreen"><section><h2>Co chcesz zrobić?</h2>
+<div id="novaRelayBar"></div>
 <div id="updateBanner" style="display:none;background:#7a4b00;border:2px solid #ffd23f;border-radius:12px;padding:14px;margin:10px 0;font-size:17px"></div>
 <p class="small">Wybierz jedną rzecz. Aplikacja poprowadzi Cię krok po kroku — nie musisz nic ustawiać.</p>
 <div class="tiles">
@@ -64,6 +77,8 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 <div id="guideScreen" style="display:none"><section>
 <button class="alt" onclick="wizHome()">⬅️ Cofnij do menu</button>
 <h2 id="guideTitle"></h2><div id="guideSteps"></div>
+<button class="alt" id="matBtn" style="width:100%" onclick="downloadMarkerMatSVG()">🖨️ Mata z markerami i podziałką kątów (A4, SVG do druku 100%)</button>
+<p class="small" id="matHint">Opcjonalnie: wydrukuj matę w skali 100%, postaw przedmiot na środku i obracaj go do kolejnych kresek co 30° — kąty i skala będą równe. Sprawdź linijką pasek 100 mm na macie.</p>
 <button class="big" onclick="wizGo()">▶️ Rozumiem — zaczynamy</button>
 <button class="alt" style="width:100%" onclick="wizHome()">⬅️ Cofnij — wybieram co innego</button>
 </section></div>
@@ -134,13 +149,15 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 🐢 Obchodź powoli dookoła albo obracaj przedmiot — zdjęcia robią się same. Nie zasłaniaj obiektywu palcem.
 </div>
 <div class="camwrap"><video id="cam" autoplay playsinline muted></video>
-<div class="guide"><span>PRZEDMIOT W RAMCE</span></div></div>
+<div class="guide"><span>PRZEDMIOT W RAMCE</span></div><div id="liveHud"><span class="chip" id="hudSharp">ostrość …</span><span class="chip" id="hudCov">kadr …</span><span class="chip" id="hudLight">światło …</span><span class="chip" id="hudAngle">nowe ujęcie …</span></div></div>
 <button onclick="startCam()">📷 Włącz kamerę</button>
 <button onclick="capture()">➕ Dodaj kadr</button>
 <button class="big" id="photoAutoBtn" onclick="togglePhotoAuto()" style="font-size:24px;padding:22px">▶️ START — zdjęcia robią się same</button>
 <div id="photoStatus" style="font-size:16px;font-weight:bold">Fotogrametria: włącz kamerę i auto-zapis, potem powoli obchodź obiekt.</div>
 <div style="background:#39465e;border-radius:8px;height:16px;margin:6px 0">
 <div id="photoCoverage" style="background:#18a058;height:16px;border-radius:8px;width:0%"></div></div>
+<div id="liveHint" style="font-size:16px;font-weight:bold;margin-top:6px"></div>
+<div id="liveThumbs"></div>
 <button id="autoBtn" onclick="toggleAuto(12,true)">📦 Skanuj pudełko / element — 12 kadrów samoczynnie</button>
 <button id="autoBtn24" onclick="toggleAuto(24,false)">🤖 Auto-skan dokładny — 24 kadry</button>
 <div style="display:flex;align-items:center;gap:12px;margin-top:8px">
@@ -173,7 +190,7 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 <label><input type="checkbox" id="invert" onchange="updateMaskPreview()"> Odwróć (przedmiot jaśniejszy od tła / odwrotnie)</label>
 <label>Kształt przedmiotu:</label>
 <select id="shapeSel"><option value="">dowolny (fotogrametria)</option><option value="round">okrągły (słoik, butelka, przyprawnik)</option><option value="mug">kubek / filiżanka z uszkiem</option><option value="bottle">płaska butelka / owalna (szeroka, wąska z boku)</option><option value="doll">lalka / figurka (głowa, ręce, nogi)</option><option value="box">pudełkowy (prostokątny)</option><option value="top">wg zdjęcia z góry (owal, sześciokąt…)</option></select>
-<button class="alt" onclick="downloadMarkerMat()">🖨️ Pobierz matę z markerami do wydruku (A4)</button><p class="small">Postaw przedmiot na macie — skala i kąty zdjęć dokładniejsze.</p><label>Zdjęcie z góry (tylko dla ostatniej opcji):</label>
+<button class="alt" onclick="downloadMarkerMatSVG()">🖨️ Mata A4 z markerami i podziałką kątów (SVG, druk 100%)</button><button class="alt" onclick="downloadMarkerMatPNG()">🖨️ Ta sama mata jako PNG 300 dpi</button><p class="small">Przedmiot na środku maty, obracaj go do kresek co 30°. Po wydruku zmierz pasek kontrolny — ma mieć dokładnie 100 mm, inaczej wyłącz „dopasuj do strony”.</p><label>Zdjęcie z góry (tylko dla ostatniej opcji):</label>
 <input type="file" id="topFile" accept="image/*" onchange="loadTop(this)">
 <p class="small" id="topInfo"></p>
 <button class="big" id="buildPhotoBtn" onclick="buildPhoto()">🧊 Zbuduj model — fotogrametria (łączy zdjęcia sama)</button>
@@ -183,6 +200,8 @@ details{margin:10px 0}summary{font-size:17px;font-weight:bold;padding:10px 0}
 <p class="small">Jeden klik — zdjęcia wysyłają się same do Novy w tle, bez poczty i bez zmiany ekranu. Gotowy plik do druku (3MF/STL) wróci sam do aplikacji i zapisze się w Pobrane/Skaner3D. Opcja widoczna tylko przy kluczu właściciela.</p>
 <button class="big" id="novaSendBtn" onclick="sendToNova()">✨ Wyślij zdjęcia do Novy</button>
 <p class="small" id="novaSendStatus" style="min-height:1.2em;margin:6px 0 0"></p>
+<div id="novaJobs"></div>
+<button class="alt" onclick="novaCheckResults(true)">🔄 Sprawdź wynik od Novy teraz</button>
 </div>
 <div id="buildBox" style="display:none;margin:8px 0">
 <div style="background:#39465e;border-radius:8px;height:20px">
@@ -266,7 +285,7 @@ Wskazówki: matowe przedmioty skanują się najlepiej; błyszczące, przezroczys
 <script src="engine.js"></script>
 <script src="update-logic.js"></script>
 <script>
-const APP_VERSION="7.20.0";
+const APP_VERSION="7.21.0";
 var BUILD_WORKER_SRC=null;/*__WORKER_SRC__*/
 const MANIFEST_URL="https://orzeszekswin.github.io/skaner-3d/manifest.json";
 const TEST_MANIFEST_URL="https://orzeszekswin.github.io/skaner-3d/test/manifest.json";
@@ -278,7 +297,7 @@ try{if(!window.Android&&window.parent&&window.parent!==window&&window.parent.And
   window.Android=window.parent.Android;}catch(e){}
 
 /* ===== Interfejs ===== */
-var frames=[],frameMasks=[],model=null,tris=null,stream=null,maskTimer=null;
+var frames=[],frameMasks=[],frameMeta=[],model=null,tris=null,stream=null,maskTimer=null;
 var triColors=null,lastAzimuths=null,measureMode=false,measurePts=[];
 var previewProj=null,building=false,buildWorker=null,buildSeq=0;
 var buildState=null,lastPhotoDims=null;
@@ -362,16 +381,107 @@ function segmentFrame(frame){
   return Promise.resolve().then(function(){return segmentMask(frame,thr,inv);});
 }
 
+/* ===== Kontrola kadrów na żywo: ostrość, wypełnienie, światło, nowość ujęcia =====
+   sharp = wariancja laplasjanu (engine.js). Progi zgodne z autoDecide/selectGoodViews:
+   <6 nieostry, 6-15 słaby. Werdykt NIE kasuje kadru ręcznego/z galerii — oznacza go
+   na miniaturze i ostrzega przed Dalej; kasuje użytkownik przyciskiem ✕. */
+function frameVerdict(sharp,coverage,lightOk,edge){
+  var reasons=[],level="ok";
+  if(sharp!==null&&sharp!==undefined){
+    if(sharp<6){level="bad";reasons.push("nieostry");}
+    else if(sharp<15){level="warn";reasons.push("słaba ostrość");}}
+  if(coverage!==null&&coverage!==undefined){
+    if(coverage<0.015||coverage>0.82){level="bad";reasons.push("złe wypełnienie ramki");}
+    else if(coverage<0.04){if(level==="ok")level="warn";reasons.push("przedmiot mały w kadrze");}}
+  if(edge){if(level==="ok")level="warn";reasons.push("dotyka krawędzi (może być ucięty)");}
+  if(lightOk===false){if(level==="ok")level="warn";reasons.push("słabe światło");}
+  return{level:level,reasons:reasons,
+    label:level==="ok"?"✔ ostry":(level==="warn"?"⚠ "+reasons[0]:"✕ "+reasons[0])};
+}
+function metaFor(frame,m,source){
+  var sharp=null;try{sharp=sharpness(frame);}catch(e){}
+  var la=null;try{la=lightAdvice(frame);}catch(e){}
+  var desc=null;try{if(m)desc=maskDescriptor(m);}catch(e){}
+  var v=frameVerdict(sharp,m?m.coverage:null,la?la.ok:null,desc?desc.edge:false);
+  return{sharp:sharp,coverage:m?m.coverage:null,lightOk:la?la.ok:null,
+    edge:desc?!!desc.edge:false,desc:desc,level:v.level,reasons:v.reasons,label:v.label,
+    source:source||"reczny",at:Date.now()};
+}
+function badFrameNumbers(){
+  var out=[];frameMeta.forEach(function(mt,i){if(mt&&mt.level==="bad")out.push(i+1);});
+  return out;
+}
+function captureTierHint(n,mode){
+  if(mode==="wall")
+    return n<4?"📸 Seria 1: przód i lekko z boków.":n<8?"📸 Seria 2: mocniej w lewo i w prawo.":
+      n<12?"📸 Seria 3: lekko z góry i lekko z dołu.":"✔ Ujęć dość — możesz Dalej.";
+  if(mode==="flat")
+    return n<3?"📸 Jedna strona: 2–3 zdjęcia prosto z góry.":"🔄 Odwróć element i zrób 2–3 zdjęcia drugiej strony.";
+  return n<8?"📸 Seria 1/3: dookoła, telefon na wysokości przedmiotu (cel 8).":
+    n<16?"📸 Seria 2/3: jeszcze raz dookoła, lekko z góry (cel 16).":
+    n<24?"📸 Seria 3/3: lekko z dołu / detale (cel 24).":"✔ Komplet ujęć — możesz Dalej.";
+}
+function setChip(id,text,level){
+  var el=$(id);if(!el)return;el.textContent=text;el.className="chip"+(level?" "+level:"");
+}
+/* savedDescs: deskryptory już zapisanych kadrów. Nowość = odległość sylwetki
+   do NAJBLIŻSZEGO zapisanego ujęcia (nie tylko ostatniego) — powrót na tę samą
+   stronę nie liczy się jako nowy kąt. To szacunek z sylwetki, nie pomiar kąta;
+   prawdziwy kąt daje mata z podziałką albo fotogrametria po zbudowaniu. */
+function updateLiveHud(frame,m,desc,sharp,savedDescs,mode){
+  var la=null;try{la=lightAdvice(frame);}catch(e){}
+  var v=frameVerdict(sharp,m?m.coverage:null,la?la.ok:null,desc?desc.edge:false);
+  setChip("hudSharp",(sharp<6?"✕ nieostro":sharp<15?"⚠ ostrość słaba":"✔ ostrość")+" ("+Math.round(sharp)+")",
+    sharp<6?"bad":sharp<15?"warn":"ok");
+  var cov=m?Math.round(m.coverage*100):0;
+  setChip("hudCov","kadr "+cov+"%",(cov<2||cov>82)?"bad":cov<4?"warn":"ok");
+  setChip("hudLight",la&&la.ok?"✔ światło":"⚠ światło",la&&la.ok?"ok":"warn");
+  var novelty=null;
+  if(desc&&savedDescs&&savedDescs.length){
+    novelty=Math.min.apply(null,savedDescs.map(function(d){return sigDistance(desc,d);}));
+    setChip("hudAngle",novelty<0.03?"↩ to ujęcie już masz":
+      novelty<0.045?"◐ prawie nowe ujęcie":"✔ nowe ujęcie",
+      novelty<0.03?"warn":novelty<0.045?"warn":"ok");
+  }else setChip("hudAngle","pierwsze ujęcie","ok");
+  var hint=$("liveHint");
+  if(hint)hint.textContent=captureTierHint(frames.length,mode||$("photoMode").value)+
+    (v.level!=="ok"?"  "+v.label+" — "+v.reasons.join(", ")+".":"");
+  return{verdict:v,novelty:novelty};
+}
+function deleteFrame(i){
+  if(i<0||i>=frames.length)return;
+  var mt=frameMeta[i];
+  frames.splice(i,1);frameMasks.splice(i,1);frameMeta.splice(i,1);
+  [typeof photoAutoSt!=="undefined"?photoAutoSt:null,
+   typeof autoSt!=="undefined"?autoSt:null].forEach(function(st){
+    if(st&&mt&&mt.desc)st.saved=st.saved.filter(function(d){return d!==mt.desc;});});
+  if(typeof wizQualityWarned!=="undefined")wizQualityWarned=false;
+  refresh(true);updateMaskPreview();
+  say("Usunięto kadr "+(i+1)+". Zostało kadrów: "+frames.length+".");
+}
+
 function refresh(force){
   $("count").textContent=frames.length;
-  var th=$("thumbs");
-  if(force||th.children.length>frames.length)th.innerHTML="";
-  while(th.children.length<frames.length){
-    var i=th.children.length;
-    var c=document.createElement("canvas");c.width=96;c.height=96;
-    drawThumb(c,frames[i],frameMasks[i]);
-    th.appendChild(c);
-  }
+  [["thumbs",frames.length],["liveThumbs",8]].forEach(function(cfg){
+    var th=$(cfg[0]);if(!th)return;
+    th.innerHTML="";
+    var start=Math.max(0,frames.length-cfg[1]);
+    for(var i=start;i<frames.length;i++){
+      var mt=frameMeta[i];
+      var wrap=document.createElement("div");
+      wrap.className="thumbwrap"+(mt&&mt.level!=="ok"?" "+mt.level:"");
+      var c=document.createElement("canvas");c.width=96;c.height=96;
+      drawThumb(c,frames[i],frameMasks[i]);
+      var b=document.createElement("span");b.className="badge";
+      b.textContent=(i+1)+(mt?(mt.level==="ok"?" ✔":mt.level==="warn"?" ⚠":" ✕"):" …");
+      b.title=mt?mt.label+(mt.sharp!==null?" · ostrość "+Math.round(mt.sharp):""):"oceniam…";
+      var del=document.createElement("button");del.className="del";del.textContent="✕";
+      del.title="Usuń kadr "+(i+1);
+      (function(idx){del.onclick=function(){deleteFrame(idx);};})(i);
+      wrap.appendChild(c);wrap.appendChild(b);wrap.appendChild(del);
+      th.appendChild(wrap);
+    }
+  });
   drawRing();
 }
 function drawThumb(c,frame,m){
@@ -438,8 +548,10 @@ function updateMaskPreview(){
     $("maskInfo").innerHTML="<span class='warn'>⚠ "+e.message+"</span>";
   });
 }
-function addFrameData(frame,mask){
-  frames.push(frame);frameMasks.push(mask||null);refresh();
+function addFrameData(frame,mask,source,desc){
+  frames.push(frame);frameMasks.push(mask||null);
+  var mt=metaFor(frame,mask,source);if(desc)mt.desc=desc;
+  frameMeta.push(mt);refresh();
   say("Kadrów: "+frames.length+(frames.length>=12?" — wystarczy do modelu ✔ (więcej kadrów = dokładniej)":" — dodaj kolejne dookoła (cel min. 12)."));
 }
 function addFrame(src,sw,sh){
@@ -447,14 +559,20 @@ function addFrame(src,sw,sh){
   var c=document.createElement("canvas");c.width=w;c.height=h;
   c.getContext("2d").drawImage(src,0,0,w,h);
   var frame=c.getContext("2d").getImageData(0,0,w,h);
-  addFrameData(frame,null);
+  addFrameData(frame,null,"reczny/galeria");
+  var idx=frames.length-1; /* nie frames.length-1 po await: serie z galerii */
   segmentFrame(frame).then(function(m){
-    frameMasks[frames.length-1]=m;showMask(frame,m);refresh();
+    if(frames[idx]!==frame)return; /* kadr usunięty w międzyczasie */
+    frameMasks[idx]=m;frameMeta[idx]=metaFor(frame,m,"reczny/galeria");
+    showMask(frame,m);refresh();
+    var mt=frameMeta[idx];
+    if(mt.level==="bad")say("⚠ Kadr "+(idx+1)+": "+mt.reasons.join(", ")+
+      " — popraw i zrób jeszcze raz, słaby kadr usuniesz ✕ na miniaturze.");
   }).catch(function(e){
     $("maskInfo").innerHTML="<span class='warn'>⚠ "+e.message+"</span>";});
 }
-function undoFrame(){frames.pop();frameMasks.pop();refresh(true);updateMaskPreview();}
-function clearFrames(){frames=[];frameMasks=[];model=null;tris=null;triColors=null;scaleWarnArmed=false;previewCache=null;refresh(true);say("Wyczyszczono kadry.");drawPreview();drawOverlay();}
+function undoFrame(){frames.pop();frameMasks.pop();frameMeta.pop();refresh(true);updateMaskPreview();}
+function clearFrames(){frames=[];frameMasks=[];frameMeta=[];model=null;tris=null;triColors=null;scaleWarnArmed=false;previewCache=null;refresh(true);say("Wyczyszczono kadry.");drawPreview();drawOverlay();}
 function startCam(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say("Brak dostępu do kamery w tym urządzeniu.");return Promise.resolve(false);}
   return navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false})
@@ -481,14 +599,15 @@ function beep(freq){
 }
 function drawRing(){
   var c=$("ring");if(!c)return;var g=c.getContext("2d");
-  var target=autoSt?autoSt.target:12,n=autoSt?autoSt.saved.length:Math.min(frames.length,target);
+  var target=12,n=Math.min(frames.length,target);
   g.clearRect(0,0,84,84);
-  g.lineWidth=9;g.strokeStyle="#39465e";
-  g.beginPath();g.arc(42,42,34,0,Math.PI*2);g.stroke();
-  g.strokeStyle="#18a058";
-  g.beginPath();g.arc(42,42,34,-Math.PI/2,-Math.PI/2+Math.PI*2*n/target);g.stroke();
-  g.fillStyle="#eef2f8";g.font="bold 19px sans-serif";g.textAlign="center";
-  g.fillText(n+"/"+target,42,49);
+  for(var i=0;i<target;i++){
+    var a0=-Math.PI/2+i/target*Math.PI*2+0.03,a1=-Math.PI/2+(i+1)/target*Math.PI*2-0.03;
+    g.lineWidth=10;g.strokeStyle=i<n?"#18a058":"#39465e";
+    g.beginPath();g.arc(42,42,33,a0,a1);g.stroke();
+  }
+  g.fillStyle="#eef2f8";g.font="bold 17px sans-serif";g.textAlign="center";
+  g.fillText(frames.length,42,48);
 }
 function setAutoStatus(t){$("autoStatus").textContent=t;}
 function toggleAuto(target,simple){
@@ -518,10 +637,11 @@ function autoLoop(){
     if(!autoOn)return;
     showMask(frame,m);
     var desc=maskDescriptor(m),sharp=sharpness(frame);
+    updateLiveHud(frame,m,desc,sharp,autoSt.saved);
     var dec=autoDecide(autoSt,desc,sharp,Date.now());
     if(dec.action==="capture"){
       autoNoteSaved(autoSt,desc,Date.now());
-      addFrameData(frame,m);beep(880);
+      addFrameData(frame,m,"auto",desc);beep(880);
       setAutoStatus("Kadr "+autoSt.saved.length+"/"+autoSt.target+" zapisany ✔ — obracaj dalej");
       speak("Kadr "+autoSt.saved.length+" z "+autoSt.target);
       drawRing();
@@ -583,22 +703,91 @@ function initUI(){
 }
 
 
-function downloadMarkerMat(){
-  var c=document.createElement("canvas");c.width=1240;c.height=1754;
-  var x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);
-  x.fillStyle="#000";x.font="bold 42px sans-serif";x.fillText("MaD3D Skaner — mata A4, druk 100%",70,70);
-  x.font="30px sans-serif";x.fillText("Przedmiot na środku. Moneta 5 zł obok. Nie skaluj wydruku.",70,115);
-  function marker(cx,cy,id){
-    var s=150;x.fillStyle="#000";x.fillRect(cx-s/2,cy-s/2,s,s);
-    x.fillStyle="#fff";x.fillRect(cx-s/2+22,cy-s/2+22,s-44,s-44);
-    x.fillStyle="#000";
-    for(var i=0;i<9;i++){if((id>>i)&1)x.fillRect(cx-45+(i%3)*32,cy-45+Math.floor(i/3)*32,26,26);}
+/* Mata markerów: geometria w MILIMETRACH, wspólna dla SVG/PNG i przyszłego
+   detektora (homografia z 4 narożników). A4 210x297, ramka 180x267 mm,
+   środek (105,148.5), okręgi r=25/50/75, podziałka co 30° (obracaj przedmiot
+   do kresek = znany kąt bez detektora), narożniki o różnych kształtach
+   (orientacja), pasek kontrolny 100 mm. Szarość zamiast czerni, żeby mata
+   mniej doklejała się do maski AI. Detektora markerów jeszcze NIE ma —
+   mata daje skalę/kąt ręcznie i przez Novę, nie obiecujemy automatyki. */
+var MAT_GEOMETRY={pageW:210,pageH:297,frame:{x:15,y:15,w:180,h:267},
+  center:[105,148.5],circles:[25,50,75],tickStepDeg:30,tickR0:78,tickR1:85,
+  calibMm:100,calibX:55,calibY:290};
+function buildMarkerMatSVG(){
+  var G=MAT_GEOMETRY,cx=G.center[0],cy=G.center[1],out=[];
+  function n(v){return Math.round(v*100)/100;}
+  out.push('<?xml version="1.0" encoding="UTF-8"?>');
+  out.push('<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297">');
+  out.push('<rect x="0" y="0" width="210" height="297" fill="#fff"/>');
+  out.push('<text x="105" y="10" font-family="sans-serif" font-size="5" font-weight="bold" text-anchor="middle">MaD3D Skaner — mata A4, druk 100% (bez dopasowania do strony)</text>');
+  out.push('<rect x="'+G.frame.x+'" y="'+G.frame.y+'" width="'+G.frame.w+'" height="'+G.frame.h+'" fill="none" stroke="#555" stroke-width="0.7"/>');
+  /* narożniki: koło / trójkąt / kwadrat / romb = orientacja 0/90/180/270 */
+  out.push('<circle cx="15" cy="15" r="4" fill="#222"/>');
+  out.push('<path d="M195 10 L200 19 L190 19 Z" fill="#222"/>');
+  out.push('<rect x="191" y="278" width="8" height="8" fill="#222"/>');
+  out.push('<path d="M15 277 L20 282 L15 287 L10 282 Z" fill="#222"/>');
+  G.circles.forEach(function(r){
+    out.push('<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="#999" stroke-width="0.35"/>');});
+  for(var a=0;a<360;a+=G.tickStepDeg){
+    var rad=(a-90)*Math.PI/180,big=a%90===0;
+    var r0=big?G.tickR0-3:G.tickR0;
+    out.push('<line x1="'+n(cx+r0*Math.cos(rad))+'" y1="'+n(cy+r0*Math.sin(rad))+
+      '" x2="'+n(cx+G.tickR1*Math.cos(rad))+'" y2="'+n(cy+G.tickR1*Math.sin(rad))+
+      '" stroke="#555" stroke-width="'+(big?0.7:0.4)+'"/>');
+    out.push('<text x="'+n(cx+90*Math.cos(rad))+'" y="'+n(cy+90*Math.sin(rad)+1.6)+
+      '" font-family="sans-serif" font-size="4.5" text-anchor="middle" fill="#333">'+a+'°</text>');
   }
-  marker(180,260,0x155);marker(1060,260,0x12a);marker(180,1560,0x0a5);marker(1060,1560,0x1c3);
-  x.strokeStyle="#000";x.lineWidth=4;x.beginPath();x.arc(620,910,300,0,7);x.stroke();
-  x.beginPath();x.moveTo(620,560);x.lineTo(620,1260);x.moveTo(270,910);x.lineTo(970,910);x.stroke();
-  x.font="28px sans-serif";x.fillText("środek",575,900);
-  var a=document.createElement("a");a.download="mata-skaner-mad3d.png";a.href=c.toDataURL("image/png");a.click();
+  out.push('<path d="M105 '+(cy-G.tickR1-1)+' L102 '+(cy-G.tickR1+5)+' L108 '+(cy-G.tickR1+5)+' Z" fill="#c00"/>');
+  out.push('<text x="105" y="'+(cy-G.tickR1-3)+'" font-family="sans-serif" font-size="4.5" font-weight="bold" text-anchor="middle" fill="#c00">PRZÓD 0°</text>');
+  out.push('<line x1="'+(cx-8)+'" y1="'+cy+'" x2="'+(cx+8)+'" y2="'+cy+'" stroke="#555" stroke-width="0.4"/>');
+  out.push('<line x1="'+cx+'" y1="'+(cy-8)+'" x2="'+cx+'" y2="'+(cy+8)+'" stroke="#555" stroke-width="0.4"/>');
+  out.push('<text x="'+cx+'" y="'+(cy+13)+'" font-family="sans-serif" font-size="4" text-anchor="middle" fill="#333">środek — obracaj przedmiot do kresek co 30°</text>');
+  /* linijka 10 mm wzdłuż dołu ramki + pasek kontrolny 100 mm */
+  for(var x=15;x<=195;x+=10)
+    out.push('<line x1="'+x+'" y1="282" x2="'+x+'" y2="'+(x%50===15?276:279)+'" stroke="#555" stroke-width="0.35"/>');
+  out.push('<rect x="'+G.calibX+'" y="'+(G.calibY-2)+'" width="'+G.calibMm+'" height="3" fill="#222"/>');
+  out.push('<text x="105" y="'+(G.calibY+5)+'" font-family="sans-serif" font-size="4" text-anchor="middle">pasek kontrolny = 100 mm — zmierz linijką po wydruku</text>');
+  out.push('</svg>');
+  return out.join("\n");
+}
+function downloadMarkerMatSVG(){
+  save("mata-skaner-mad3d-a4.svg",new TextEncoder().encode(buildMarkerMatSVG()),"image/svg+xml");
+  say("Mata SVG zapisana w Pobrane/Skaner3D. Drukuj w skali 100% (bez „dopasuj do strony”) i zmierz pasek 100 mm.");
+}
+function downloadMarkerMatPNG(){
+  /* 2480x3508 = A4 300 dpi; rysujemy tę samą geometrię co SVG */
+  var dpi=300,k=dpi/25.4,c=document.createElement("canvas");
+  c.width=Math.round(210*k);c.height=Math.round(297*k);
+  var x=c.getContext("2d");x.scale(k,k);
+  x.fillStyle="#fff";x.fillRect(0,0,210,297);
+  x.strokeStyle="#555";x.lineWidth=0.7;x.strokeRect(15,15,180,267);
+  x.fillStyle="#222";x.font="bold 5px sans-serif";x.textAlign="center";
+  x.fillText("MaD3D Skaner — mata A4, druk 100%",105,10);
+  x.beginPath();x.arc(15,15,4,0,7);x.fill();
+  x.fillRect(191,278,8,8);
+  x.strokeStyle="#999";x.lineWidth=0.35;
+  MAT_GEOMETRY.circles.forEach(function(r){x.beginPath();x.arc(105,148.5,r,0,7);x.stroke();});
+  x.fillStyle="#333";x.font="4.5px sans-serif";
+  for(var a=0;a<360;a+=30){
+    var rad=(a-90)*Math.PI/180;
+    x.strokeStyle="#555";x.lineWidth=a%90===0?0.7:0.4;
+    x.beginPath();
+    x.moveTo(105+78*Math.cos(rad),148.5+78*Math.sin(rad));
+    x.lineTo(105+85*Math.cos(rad),148.5+85*Math.sin(rad));x.stroke();
+    x.fillText(a+"°",105+90*Math.cos(rad),148.5+90*Math.sin(rad)+1.6);
+  }
+  x.fillStyle="#c00";x.font="bold 4.5px sans-serif";
+  x.fillText("PRZÓD 0°",105,148.5-88);
+  x.fillStyle="#222";x.fillRect(55,288,100,3);
+  x.font="4px sans-serif";
+  x.fillText("pasek kontrolny = 100 mm — zmierz linijką po wydruku",105,295);
+  c.toBlob(function(blob){
+    if(!blob){say("⚠ Nie udało się zrobić PNG maty — użyj SVG.");return;}
+    blob.arrayBuffer().then(function(buf){
+      save("mata-skaner-mad3d-a4-300dpi.png",new Uint8Array(buf),"image/png");
+      say("Mata PNG 300 dpi zapisana. Drukuj 100% na A4 i zmierz pasek 100 mm.");
+    });
+  },"image/png");
 }
 function build(dimsOverride){
   if(building)return;
@@ -917,20 +1106,94 @@ function novaPendingJobs(){
 }
 function novaSavePending(jobs){
   try{localStorage.setItem("skanerNovaPending",JSON.stringify(jobs.slice(-10)));}catch(e){}
+  renderNovaJobs();
 }
-function novaCheckResults(){
+function novaHistory(){
+  try{return JSON.parse(localStorage.getItem("skanerNovaHistory")||"[]");}
+  catch(e){return[];}
+}
+function novaPushHistory(rec){
+  var h=novaHistory();h.push(rec);
+  try{localStorage.setItem("skanerNovaHistory",JSON.stringify(h.slice(-5)));}catch(e){}
+}
+function novaJobLabel(job,now){
+  now=now||Date.now();
+  var mins=Math.max(0,Math.round((now-new Date(job.at).getTime())/60000));
+  var age=mins<60?mins+" min":Math.floor(mins/60)+" h "+(mins%60)+" min";
+  var st=job.state||"sent";
+  var txt=st==="sending"?"📤 wysyłam zdjęcia…":
+    st==="failed"?"⚠ wysyłka nie przeszła"+(job.error?" ("+job.error+")":"")+" — paczka jest w Pobrane/Skaner3D":
+    st==="working"?"🛠️ Nova buduje model…":
+    st==="error"?"⚠ Nova zgłosiła problem"+(job.message?": "+job.message:""):
+    "⏳ wysłane, czekam na Novę";
+  return txt+" · "+(job.frames||"?")+" zdjęć · "+age+" temu"+
+    (job.checkedAt?" · sprawdzono "+new Date(job.checkedAt).toLocaleTimeString("pl-PL",{hour:"2-digit",minute:"2-digit"}):"")+
+    (mins>24*60&&st!=="failed"?" · ⚠ ponad dobę — Nova może nie odebrała zadania":"");
+}
+function renderNovaJobs(){
+  var jobs=novaPendingJobs(),hist=novaHistory();
+  var lines=jobs.map(function(j){return "<div>"+novaJobLabel(j)+"</div>";});
+  hist.slice().reverse().forEach(function(h){
+    lines.push("<div>✔ Gotowe: "+h.name+" · "+
+      new Date(h.doneAt).toLocaleString("pl-PL")+" · Pobrane/Skaner3D</div>");});
+  var box=$("novaJobs");if(box)box.innerHTML=lines.join("");
+  var bar=$("novaRelayBar");
+  if(bar){
+    var show=window.__skanerOwner&&(jobs.length||hist.length);
+    bar.style.display=show?"block":"none";
+    if(show)bar.innerHTML="<b>✨ AI Novy</b><br>"+lines.join("");
+  }
+}
+function novaSafeName(name,jobId){
+  var clean=String(name||"").replace(/[\\/:*?"<>|]/g,"_").replace(/^\.+/,"").slice(0,80);
+  return clean||("skan-od-novy-"+jobId+".zip");
+}
+function novaCheckResults(manual){
   if(!window.__skanerOwner)return;
-  var jobs=novaPendingJobs();if(!jobs.length)return;
+  var jobs=novaPendingJobs();
+  renderNovaJobs();
+  if(!jobs.length){if(manual)novaStatus("Brak zadań u Novy — wyślij zdjęcia przyciskiem powyżej.");return;}
   jobs.slice().forEach(function(job){
+    if(job.state==="sending"||job.state==="failed")return;
     fetch(NOVA_RESULT_BASE+job.id+".json?ts="+Date.now(),{cache:"no-store"})
-    .then(function(r){if(!r.ok)throw new Error("brak");return r.json();})
+    .then(function(r){
+      job.checkedAt=new Date().toISOString();
+      if(r.status===404){ /* jeszcze nie ma wyniku — to NIE błąd */
+        job.state=job.state==="working"?"working":"sent";
+        novaSavePending(novaPendingJobs().map(function(j){return j.id===job.id?job:j;}));
+        return null;
+      }
+      if(!r.ok)throw new Error("serwer wyników "+r.status);
+      return r.json();
+    })
     .then(function(res){
-      if(!res||!res.file)throw new Error("brak pliku");
+      if(!res)return;
+      var state=res.state||(res.file?"done":"sent"); /* zgodność ze starym {file,name} */
+      if(state==="working"||state==="error"){
+        job.state=state;job.message=res.message||"";
+        novaSavePending(novaPendingJobs().map(function(j){return j.id===job.id?job:j;}));
+        return;
+      }
+      if(state!=="done"||!res.file)throw new Error("wynik bez pliku");
+      if(res.file.indexOf(NOVA_RESULT_BASE)!==0)
+        throw new Error("wynik spoza kanału testowego — odrzucony");
       return fetch(res.file,{cache:"no-store"}).then(function(r){
-        if(!r.ok)throw new Error("pobranie wyniku");
+        if(!r.ok)throw new Error("pobranie wyniku "+r.status);
         return r.arrayBuffer();
       }).then(function(buf){
-        var bytes=new Uint8Array(buf),name=res.name||("skan-od-novy-"+job.id+".zip");
+        var bytes=new Uint8Array(buf);
+        if(res.size&&bytes.length!==res.size)
+          throw new Error("rozmiar wyniku się nie zgadza ("+bytes.length+"≠"+res.size+")");
+        if(res.sha256&&window.crypto&&crypto.subtle){
+          return crypto.subtle.digest("SHA-256",buf).then(function(h){
+            var hex=[].map.call(new Uint8Array(h),function(b){
+              return b.toString(16).padStart(2,"0");}).join("");
+            if(hex!==res.sha256)throw new Error("suma kontrolna wyniku się nie zgadza");
+            return bytes;});
+        }
+        return bytes;
+      }).then(function(bytes){
+        var name=novaSafeName(res.name,job.id);
         if(window.Android&&(Android.saveFileQuiet||Android.saveFile)){
           var where=Android.saveFileQuiet?
             Android.saveFileQuiet(name,toB64(bytes),"application/zip"):
@@ -943,14 +1206,24 @@ function novaCheckResults(){
           setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
         }
         novaSavePending(novaPendingJobs().filter(function(j){return j.id!==job.id;}));
+        novaPushHistory({id:job.id,name:name,doneAt:new Date().toISOString()});
+        renderNovaJobs();
         novaStatus("✨ Gotowy plik od Novy zapisany ✔ Pobrane/Skaner3D/"+name+
           " — otwórz w Bambu Studio i drukuj.");
         try{say("Gotowy plik od Novy zapisany: "+name);}catch(e){}
+        beep(1320);
       });
-    }).catch(function(){/* jeszcze nie ma wyniku — sprawdzimy pozniej */});
+    }).catch(function(e){
+      /* offline / serwer: status zostaje, tylko odświeżamy „sprawdzono” */
+      job.checkedAt=new Date().toISOString();job.lastError=String(e&&e.message||e);
+      novaSavePending(novaPendingJobs().map(function(j){return j.id===job.id?job:j;}));
+      if(manual)novaStatus("⚠ Nie udało się sprawdzić wyniku ("+job.lastError+") — spróbuję sam za minutę.");
+    });
   });
 }
-setInterval(novaCheckResults,60000);
+setInterval(function(){novaCheckResults(false);},60000);
+document.addEventListener("visibilitychange",function(){
+  if(!document.hidden)novaCheckResults(false);});
 function novaStatus(t){var el=$("novaSendStatus");if(el)el.textContent=t;}
 function sendToNova(){
   /* v7.17.1: dyskretnie w tle. NIGDY mailto/share/nawigacja — WebView
@@ -1003,6 +1276,10 @@ function sendToNova(){
       if(!token)throw new Error("brak klucza właściciela do relay Novy");
       var jobId="job-"+Date.now().toString(36)+"-"+
         Math.random().toString(36).slice(2,10);
+      var pending=novaPendingJobs();
+      pending.push({id:jobId,at:new Date().toISOString(),dims:dims,shape:shape,
+        frames:nFrames,state:"sending"});
+      novaSavePending(pending);
       novaStatus("✨ Wysyłam do Novy w tle… ("+nFrames+" zdjęć, "+
         (zip.length/1048576).toFixed(2).replace(".",",")+" MB)");
       var fd=new FormData();
@@ -1019,12 +1296,13 @@ function sendToNova(){
           {method:"POST",headers:{"Content-Type":"text/plain"},body:payload});
       }).then(function(r){
         if(!r.ok)throw new Error("skrzynka Novy "+r.status);
-        var jobs=novaPendingJobs();
-        jobs.push({id:jobId,at:new Date().toISOString(),dims:dims,shape:shape});
-        novaSavePending(jobs);
+        novaSavePending(novaPendingJobs().map(function(j){
+          if(j.id===jobId){j.state="sent";j.sentAt=new Date().toISOString();}return j;}));
         novaStatus("✨ Wysłane do Novy ✔ Nova zbuduje model i odeśle gotowy "+
           "3MF/STL sam do aplikacji — możesz skanować dalej.");
       }).catch(function(e){
+        novaSavePending(novaPendingJobs().map(function(j){
+          if(j.id===jobId){j.state="failed";j.error=String(e&&e.message||e);}return j;}));
         novaStatus("⚠ Wysyłka do Novy nie przeszła ("+(e&&e.message||e)+
           ") — paczka zapisana w Pobrane/Skaner3D/"+zipName+", spróbuj jeszcze raz przy internecie.");
       }).then(function(){if(btn)btn.disabled=false;});
@@ -1373,23 +1651,30 @@ function photoAutoLoop(){
     showMask(frame,m);
     var desc=maskDescriptor(m),sharp=sharpness(frame),la=lightAdvice(frame);
     var st=photoAutoSt,now=Date.now();
+    var hud=updateLiveHud(frame,m,desc,sharp,st.saved);
     var covPct=Math.round(m.coverage*100);
-    var donePct=st.saved.length/st.target*100;
+    var donePct=Math.min(100,st.saved.length/20*100);
+    /* gładki przedmiot może mieć sharp<6 zawsze — po 3 s stabilnego kadru
+       zapisujemy z ostrzeżeniem zamiast blokować w nieskończoność */
+    if(sharp>=6)st.blurSince=0; else if(!st.blurSince)st.blurSince=now;
+    var blurEscape=sharp<6&&st.blurSince&&now-st.blurSince>3000&&sharp>=3;
     if(m.coverage<0.015){setPhotoStatus("Obiekt za mały w ramce ("+covPct+"%) — podejdź bliżej.",donePct);}
     else if(m.coverage>0.82){setPhotoStatus("Maska łapie tło ("+covPct+"%) — odsuń telefon, jednolite tło.",donePct);}
     else if(!la.ok){setPhotoStatus("⚠ "+la.tips.join("; "),donePct);}
-    else if(sharp<6){setPhotoStatus("Nieostro — przytrzymaj telefon nieruchomo.",donePct);}
+    else if(sharp<6&&!blurEscape){setPhotoStatus("Nieostro ("+Math.round(sharp)+") — przytrzymaj telefon nieruchomo.",donePct);}
     else{
       var dist=st.saved.length?sigDistance(desc,st.saved[st.saved.length-1]):1;
+      var novelty=hud.novelty===null?1:hud.novelty;
       var since=st.saved.length?now-st.lastAt:now-st.startedAt;
-      if((dist>=0.045||(since>3500&&dist>0.02))&&now-st.lastAt>1100){
-        st.saved.push(desc);st.lastAt=now;
-        addFrameData(frame,m);beep(880);
-        var pct=st.saved.length/st.target*100;
+      var fresh=dist>=0.045&&novelty>=0.03;
+      if((fresh||(since>3500&&dist>0.02&&novelty>=0.02))&&now-st.lastAt>1100){
+        st.saved.push(desc);st.lastAt=now;st.blurSince=0;
+        addFrameData(frame,m,"auto-foto",desc);beep(880);
         setPhotoStatus("Zdjęć: "+st.saved.length+" ✔ "+
+          (blurEscape?"(kadr słabo ostry — oznaczony ⚠) ":"")+
           (st.saved.length<8?"zrób jeszcze kilka dookoła.":
-           st.saved.length<16?"możesz już Dalej, ale kilka więcej = lepszy model.":
-           "wystarczy — możesz nacisnąć Dalej albo dorobić ujęcia z góry/dołu."),Math.min(100,st.saved.length/20*100));
+           st.saved.length<16?"możesz już Dalej, ale seria z góry = lepszy model.":
+           "wystarczy — możesz nacisnąć Dalej albo dorobić ujęcia z dołu."),donePct);
         if(st.saved.length%4===0)speak("Zdjęć "+st.saved.length);
         if(st.saved.length>=st.target){
           photoAutoOn=false;beep(1320);
@@ -1399,8 +1684,9 @@ function photoAutoLoop(){
           setTimeout(buildPhoto,400);return;
         }
       }else{
-        setPhotoStatus("Zdjęć: "+st.saved.length+
-          " — przesuwaj się dalej powoli (nowe ujęcie).",Math.min(100,st.saved.length/20*100));
+        setPhotoStatus("Zdjęć: "+st.saved.length+(novelty<0.03&&st.saved.length>=4?
+          " — to ujęcie już masz, idź dalej dookoła.":
+          " — przesuwaj się dalej powoli (nowe ujęcie)."),donePct);
       }
     }
     setTimeout(photoAutoLoop,220);
@@ -2096,7 +2382,7 @@ function refreshProjects(){
 function loadProject(id){
   libFind(id).then(function(r){
     if(!validateProjectRecord(r)){say("Projekt uszkodzony.");return;}
-    frames=[];frameMasks=[];model=null;tris=null;triColors=null;
+    frames=[];frameMasks=[];frameMeta=[];model=null;tris=null;triColors=null;
     refresh(true);
     var i=0;
     (function next(){
@@ -2118,7 +2404,7 @@ function loadProject(id){
         c.width=img.naturalWidth;c.height=img.naturalHeight;
         c.getContext("2d").drawImage(img,0,0);
         var frame=c.getContext("2d").getImageData(0,0,c.width,c.height);
-        frames.push(frame);frameMasks.push(null);i++;
+        frames.push(frame);frameMasks.push(null);frameMeta.push(metaFor(frame,null,"projekt"));i++;
         say("Wczytuję projekt… kadr "+i+"/"+r.frames.length);
         next();
       };
@@ -2315,12 +2601,15 @@ function wizHome(){wizStep="home";wizRestore();document.getElementById("wizHead"
 function wizStart(m){
  wizMode=m;wizStep="guide";wizRestore();document.getElementById("wizHead").style.display="none";
  var g=WIZ_GUIDES[m]||WIZ_GUIDES.orbit;
+ var mb=document.getElementById("matBtn"),mh=document.getElementById("matHint");
+ var showMat=(m==="orbit"||m==="car"||m==="flat");
+ if(mb)mb.style.display=showMat?"":"none";if(mh)mh.style.display=showMat?"":"none";
  document.getElementById("guideTitle").textContent=g[0];
  document.getElementById("guideSteps").innerHTML=g[1].map(function(s,i){
   return '<div class="step"><b class="n">'+(i+1)+'</b><div>'+s+'</div></div>';}).join("");
  wizOnly([]);
 }
-var wizHidden=[],wizBuildTimer=null,wizDimsSnap="",wizSizeWarned=false;
+var wizHidden=[],wizBuildTimer=null,wizDimsSnap="",wizSizeWarned=false,wizQualityWarned=false;
 function wizHideEl(el){if(el&&el.style.display!=="none"){wizHidden.push(el);el.style.display="none";}}
 function wizHide(sel){document.querySelectorAll(sel).forEach(wizHideEl);}
 function wizRestore(){wizHidden.forEach(function(el){el.style.display="";});wizHidden=[];
@@ -2351,7 +2640,6 @@ function wizApply(){
   wizHide('#autoBtn,#autoBtn24');
   var ai=document.getElementById("useAI");if(ai)wizHideEl(ai.closest("label"));
   secs[2].querySelectorAll("p.small").forEach(wizHideEl);
-  var ring=document.getElementById("ring");if(ring)wizHideEl(ring.parentElement);
  }else if(wizStep==="size"){
   wizHead(3,"Jak duży jest przedmiot?",
    "Masz suwmiarkę? Wpisz wymiary w mm. <b>Nie wiesz — zostaw zera</b>, rozmiar wyjdzie z monety 5 zł. <b>Kształt:</b> słoik/butelka = okrągły, kubek z uszkiem = kubek (szerokość = średnica bez uszka), pudełko = pudełkowy, reszta = dowolny. Potem <b>Dalej</b>.");
@@ -2401,6 +2689,11 @@ function wizGo(){
 function wizNext(){
  if(wizStep==="capture"){
   if(frames.length<(wizMode==="flat"?2:8)){wizWarn("Za mało zdjęć ("+frames.length+"). "+(wizMode==="flat"?"Zrób zdjęcia z góry: najpierw jedna strona, potem po odwróceniu druga.":"Zrób co najmniej 8 zdjęć dookoła przedmiotu (najlepiej 16–24), potem Dalej."));return;}
+  var bad=badFrameNumbers();
+  if(bad.length>=Math.max(2,Math.ceil(frames.length/3))&&!wizQualityWarned){
+   wizQualityWarned=true;
+   wizWarn("Słabe kadry: "+bad.join(", ")+" (nieostre / złe wypełnienie — czerwone miniatury pod podglądem). Usuń je ✕ i dorób lepsze, albo naciśnij Dalej jeszcze raz, żeby budować mimo to.");
+   return;}
   wizStep="size";wizSizeWarned=false;wizApply();
  }else if(wizStep==="size"){
   var d=[dimW.value,dimD.value,dimH.value].map(Number);
@@ -2661,8 +2954,9 @@ function skanerUnlock(res){
  window.__skanerOwner=!!(res&&res.type==="owner");
  try{var nb=document.getElementById("novaAiBox");
   if(nb)nb.style.display=window.__skanerOwner?"block":"none";
-  if(window.__skanerOwner&&typeof novaCheckResults==="function")
-    setTimeout(novaCheckResults,1500);}catch(e){}
+  if(window.__skanerOwner&&typeof novaCheckResults==="function"){
+    if(typeof renderNovaJobs==="function")renderNovaJobs();
+    setTimeout(function(){novaCheckResults(false);},1500);}}catch(e){}
  document.getElementById("activation").style.display="none";
  try{if(!localStorage.getItem("skaner-first-run-done"))
   document.getElementById("firstRun").style.display="flex";}catch(e){}
